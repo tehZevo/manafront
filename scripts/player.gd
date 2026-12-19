@@ -312,6 +312,9 @@ func _simulate(cmd: Array, delta: float) -> void:
 	camera_pivot.rotation.x = cmd[4]
 	var input := Vector2(cmd[1], cmd[2]).limit_length(1.0)
 	var buttons: int = cmd[5]
+	if _locked():
+		input = Vector2.ZERO
+		buttons = 0
 	_move_input = input
 	aiming = buttons & BUTTON_AIM != 0
 
@@ -339,6 +342,8 @@ func _simulate(cmd: Array, delta: float) -> void:
 func _do_actions(intent: Dictionary, delta: float) -> void:
 	if _is_local:
 		_update_camera(delta)
+	if _locked():
+		return
 	_fire_cooldown -= delta
 	if intent.get("fire", false):
 		_try_fire(intent.get("aim_point", _get_aim_point() if _is_local else global_position))
@@ -459,6 +464,12 @@ func _publish_snapshot() -> void:
 
 ## True if the current RPC came from this player's controller (or the server
 ## calling locally, which covers the host's player and bots).
+## Pre-round: held in place, no shooting or abilities.
+func _locked() -> bool:
+	var m := get_tree().get_first_node_in_group("match")
+	return m != null and m.is_locked()
+
+
 func _from_owner() -> bool:
 	var sender := multiplayer.get_remote_sender_id()
 	return sender == owner_id or (sender == 0 and multiplayer.is_server())
@@ -578,7 +589,7 @@ func _apply_look() -> void:
 func request_fire(aim_point: Vector3) -> void:
 	if not multiplayer.is_server() or not _from_owner():
 		return
-	if not alive or reloading or ammo <= 0:
+	if not alive or reloading or ammo <= 0 or _locked():
 		return
 	var now := Time.get_ticks_msec()
 	# 20% slack for network jitter.
@@ -694,7 +705,7 @@ func request_hero(index: int) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func request_ability(slot: int) -> void:
-	if not multiplayer.is_server() or not _from_owner() or not alive or slot < 0 or slot >= ABILITY_SLOTS:
+	if not multiplayer.is_server() or not _from_owner() or not alive or _locked() or slot < 0 or slot >= ABILITY_SLOTS:
 		return
 	var ability := hero.ability(slot)
 	var now := Time.get_ticks_msec()
@@ -707,7 +718,7 @@ func request_ability(slot: int) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func request_ultimate() -> void:
-	if not multiplayer.is_server() or not _from_owner() or not alive or ult_charge < 1.0:
+	if not multiplayer.is_server() or not _from_owner() or not alive or _locked() or ult_charge < 1.0:
 		return
 	ult_charge = 0.0
 	_use_ability(hero.ability_ult)

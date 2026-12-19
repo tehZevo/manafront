@@ -3,10 +3,17 @@ extends Node
 ## The server runs the logic; state syncs to clients through $Sync.
 
 enum Mode { KOTH, CTF, SIEGE }
-enum Phase { WAITING, PLAYING, ENDED }
+## PREROUND: countdown before play. Players can look around and swap heroes
+## but can't move, shoot or use abilities.
+enum Phase { WAITING, PREROUND, PLAYING, ENDED }
 
 const MODE_NAMES := ["King of the Hill", "Capture the Flag", "Siege"]
 const MODE_IDS := ["koth", "ctf", "siege"]
+const MODE_HINTS := [
+	"Hold the center point to score. First to 60 wins.",
+	"Grab the enemy flag and bring it to yours. First to 3 captures wins.",
+	"Push with your minions. Destroy both towers, then the enemy base.",
+]
 ## KOTH: seconds of holding the point. CTF: flag captures.
 ## Siege: enemy structures destroyed (the base is the 3rd and always last).
 const SCORE_TARGET := [60.0, 3.0, 3.0]
@@ -29,7 +36,11 @@ var winner := -1
 ## Siege: seconds until the next minion wave.
 var wave_in := 0.0
 
+## Server: seconds of countdown before each match (0 = start right away).
+var preround_time := 10.0
+
 var _minion_count := 0
+var _last_countdown := -1
 
 @onready var point: KothPoint = $"../Arena/KothPoint"
 @onready var flags: Array[Flag] = [$"../Arena/FlagEmber", $"../Arena/FlagTide"]
@@ -45,10 +56,10 @@ func _ready() -> void:
 ## Server: start (or restart) a match in `new_mode`.
 func start_match(new_mode: int) -> void:
 	mode = new_mode as Mode
-	phase = Phase.PLAYING
+	phase = Phase.PREROUND
 	score_0 = 0.0
 	score_1 = 0.0
-	time_left = TIME_LIMIT[mode]
+	time_left = preround_time
 	winner = -1
 	point.reset(mode == Mode.KOTH)
 	for f in flags:
@@ -60,7 +71,21 @@ func start_match(new_mode: int) -> void:
 	for p in _players():
 		p.ult_charge = 0.0
 		p.server_respawn()
+	if preround_time <= 0.0:
+		_begin_play()
+
+
+## Server: countdown finished, the match is on.
+func _begin_play() -> void:
+	phase = Phase.PLAYING
+	time_left = TIME_LIMIT[mode]
+	wave_in = FIRST_WAVE_DELAY
 	announce("[b]%s[/b] started" % MODE_NAMES[mode], "match_start")
+
+
+## True while players are held in place (pre-round countdown).
+func is_locked() -> bool:
+	return phase == Phase.PREROUND
 
 
 func score(team: int) -> float:
@@ -83,6 +108,9 @@ func _physics_process(delta: float) -> void:
 		return
 	time_left = maxf(time_left - delta, 0.0)
 	match phase:
+		Phase.PREROUND:
+			if time_left <= 0.0:
+				_begin_play()
 		Phase.PLAYING:
 			match mode:
 				Mode.KOTH:
@@ -233,6 +261,12 @@ func _process(_delta: float) -> void:
 	var t := ceili(time_left)
 	if phase == Phase.PLAYING:
 		$HUD/Mode.text = "%s   %d:%02d" % [MODE_NAMES[mode], t / 60, t % 60]
+	elif phase == Phase.PREROUND:
+		$HUD/Mode.text = "%s   starting in %d" % [MODE_NAMES[mode], t]
+		# Beep on the last three seconds.
+		if t != _last_countdown and t <= 3 and t > 0:
+			Sfx.play("countdown", -6.0)
+		_last_countdown = t
 	else:
 		$HUD/Mode.text = "Next: %s in %d" % [MODE_NAMES[(mode + 1) % MODE_NAMES.size()], t]
 	var fmt := "%d"
@@ -248,8 +282,12 @@ func _process(_delta: float) -> void:
 		Mode.SIEGE:
 			$HUD/Objective.text = "[center]%s      %s      [color=#aaaaaa]next wave %ds[/color][/center]" % [
 				_siege_status(0), _siege_status(1), ceili(wave_in)]
-	$HUD/Banner.visible = phase == Phase.ENDED
-	if phase == Phase.ENDED:
+	$HUD/Banner.visible = phase == Phase.ENDED or phase == Phase.PREROUND
+	if phase == Phase.PREROUND:
+		$HUD/Banner.text = ("[center][font_size=76][b]%s[/b][/font_size]\n[font_size=26]%s[/font_size]\n\n"
+			+ "[font_size=34]Starting in %d[/font_size][/center]") % [
+			MODE_NAMES[mode].to_upper(), MODE_HINTS[mode], t]
+	elif phase == Phase.ENDED:
 		$HUD/Banner.text = "[center]%s[/center]" % ("DRAW" if winner == -1
 			else Teams.bbcode(winner, Teams.team_name(winner).to_upper() + " WINS"))
 

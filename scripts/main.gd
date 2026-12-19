@@ -7,6 +7,7 @@ extends Node
 ##   --join <address>  connect to a server
 ##   --mode koth|ctf|siege  starting game mode when hosting (default koth)
 ##   --port <n>        port to host on / connect to (default 24680)
+##   --preround <s>    seconds of countdown before each match (default 10)
 ##   --no-bots         don't fill empty slots with AI heroes
 ##
 ## Teams are 6v6: when hosting, bots fill every slot humans aren't using and
@@ -41,6 +42,9 @@ func _ready() -> void:
 	var port_i := args.find("--port")
 	if port_i != -1 and port_i + 1 < args.size():
 		port = args[port_i + 1].to_int()
+	var pre_i := args.find("--preround")
+	if pre_i != -1 and pre_i + 1 < args.size():
+		match_node.preround_time = args[pre_i + 1].to_float()
 	if "--no-bots" in args:
 		%FillBots.button_pressed = false
 	if "--host" in args:

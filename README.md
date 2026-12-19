@@ -66,7 +66,9 @@ second. Sprocket needs 2000 points; Bulwark and Thistle need 1500. Charge is kep
 
 ## Game modes
 
-Matches rotate KOTH → CTF → Siege. The end screen shows for 8 seconds, then the next mode starts.
+Matches rotate KOTH → CTF → Siege. Each starts with a 10-second pre-round showing the mode's name and goal,
+with a beep on the last three seconds. You can look around and swap heroes but can't move, shoot or use abilities
+(change the length with `--preround <seconds>`). The end screen shows for 8 seconds, then the next mode starts.
 
 - **King of the Hill:** the gold center platform is the point. Stand on it without enemies to capture it (8s alone; each extra teammate adds 25% speed, up to 2x). The owning team
   scores 1 point per second while holding it, but not while it's contested. First to 60 wins, with a 5-minute limit.
