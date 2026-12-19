@@ -88,7 +88,7 @@ func take_damage(amount: int, attacker: Node) -> bool:
 	if health == 0:
 		alive = false
 		var m := get_tree().get_first_node_in_group("match")
-		m.announce("%s destroyed the %s" % [m.who(attacker), m.who(self)])
+		m.announce("%s destroyed the %s" % [m.who(attacker), m.who(self)], "destroyed")
 		return true
 	return false
 
@@ -140,6 +140,7 @@ func _clear_line(to: Vector3) -> bool:
 func show_shot(from: Vector3, to: Vector3) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	Sfx.play_at("tower_shot", from)
 	Fx.line(get_tree(), from, to, Teams.color(team).lightened(0.4), 0.12)
 
 

@@ -14,3 +14,5 @@ extends Resource
 @export var pellets := 1
 ## Random cone half-angle per pellet, in degrees.
 @export var spread_degrees := 0.0
+## Name of the sound in assets/sfx played per shot.
+@export var fire_sound := "shot_rifle"

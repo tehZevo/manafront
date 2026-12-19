@@ -10,3 +10,4 @@ fire_rate = 4.0
 magazine = 14
 reload_time = 1.4
 max_range = 150.0
+fire_sound = "shot_pistol"

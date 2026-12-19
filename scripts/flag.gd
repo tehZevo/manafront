@@ -15,7 +15,8 @@ const RETURN_TIME := 10.0
 
 var active := false
 var state := State.HOME
-var carrier_id := 0
+## Node name of the carrying player ("" if none). Names, not ids: bots are "Bot<n>".
+var carrier_name := ""
 var return_left := 0.0
 var home_position: Vector3
 ## Synced position; clients glide toward it (snapping on big jumps).
@@ -57,7 +58,7 @@ func reset(on: bool) -> void:
 
 func return_home() -> void:
 	state = State.HOME
-	carrier_id = 0
+	carrier_name = ""
 	return_left = 0.0
 	global_position = home_position
 
@@ -66,7 +67,7 @@ func get_carrier() -> Player:
 	if state != State.CARRIED:
 		return null
 	for p in get_tree().get_nodes_in_group("players"):
-		if str(p.name) == str(carrier_id):
+		if str(p.name) == carrier_name:
 			return p
 	return null
 
@@ -84,7 +85,7 @@ func tick(delta: float, players: Array) -> void:
 		State.DROPPED:
 			return_left -= delta
 			if return_left <= 0.0:
-				_announce("%s returned home" % _label())
+				_announce("%s returned home" % _label(), "flag_return")
 				return_home()
 				return
 			_check_touch(players)
@@ -98,27 +99,27 @@ func _check_touch(players: Array) -> void:
 			continue
 		if p.team != team:
 			state = State.CARRIED
-			carrier_id = str(p.name).to_int()
+			carrier_name = str(p.name)
 			_carrier_life = p.life_id
 			_last_carrier_pos = p.global_position
-			_announce("%s took the %s" % [_who(p), _label()])
+			_announce("%s took the %s" % [_who(p), _label()], "flag_take")
 			return
 		if state == State.DROPPED:
-			_announce("%s returned the %s" % [_who(p), _label()])
+			_announce("%s returned the %s" % [_who(p), _label()], "flag_return")
 			return_home()
 			return
 
 
 func _drop() -> void:
 	state = State.DROPPED
-	carrier_id = 0
+	carrier_name = ""
 	return_left = RETURN_TIME
 	# Drop onto the ground under where the carrier was.
 	var from := _last_carrier_pos + Vector3.UP * 0.5
 	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 50.0, 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	global_position = hit.position if hit else _last_carrier_pos
-	_announce("%s dropped" % _label())
+	_announce("%s dropped" % _label(), "flag_drop")
 
 
 func _label() -> String:
@@ -129,8 +130,8 @@ func _who(p: Node) -> String:
 	return get_tree().get_first_node_in_group("match").who(p)
 
 
-func _announce(text: String) -> void:
-	get_tree().get_first_node_in_group("match").announce(text)
+func _announce(text: String, sound := "") -> void:
+	get_tree().get_first_node_in_group("match").announce(text, sound)
 
 
 func status_text() -> String:

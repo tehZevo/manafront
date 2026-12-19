@@ -45,7 +45,8 @@ Port: UDP 24680.
 
 ## Teams
 
-Ember (orange) vs Tide (blue). New players join the smaller team. There's no friendly fire.
+Ember (orange) vs Tide (blue). New players join the smaller team. There's no friendly fire, and teammates walk
+through each other (enemies still block). Reloading shows a ring around the crosshair.
 
 ## Heroes
 
@@ -91,6 +92,15 @@ buildings), and use abilities and ultimates with simple rules based on each abil
 
 The server bakes a navmesh from the maps' collision when hosting (`Arena/NavRegion`, about 50 ms). Minions and
 bots follow it with `NavigationAgent3D`.
+
+## Sounds
+
+All sound effects are synthesized by `tools/gen_sfx.py` (numpy) into `assets/sfx/`, so there are no outside assets.
+Tweak a sound in the script and re-run `python3 tools/gen_sfx.py`. `scripts/sfx.gd` plays them: `Sfx.play(name)`
+for your own player and UI, `Sfx.play_at(name, pos)` for positional sounds. Covered: shots (one per weapon,
+`fire_sound` in the weapon file), hit and kill confirms, bullets whizzing past you, reload, empty clicks, damage
+taken, death, respawn, jump, landing, footsteps, every ability kind, ult ready, minion and tower shots, flag and point
+events, buildings destroyed, and match start/end.
 
 ## Kill feed
 

@@ -6,6 +6,7 @@ extends Node
 ##   --server          dedicated server, no local player (works with --headless)
 ##   --join <address>  connect to a server
 ##   --mode koth|ctf|siege  starting game mode when hosting (default koth)
+##   --port <n>        port to host on / connect to (default 24680)
 ##   --no-bots         don't fill empty slots with AI heroes
 ##
 ## Teams are 6v6: when hosting, bots fill every slot humans aren't using and
@@ -14,6 +15,8 @@ extends Node
 const PORT := 24680
 const MAX_PLAYERS := 12
 const TEAM_SIZE := 6
+
+var port := PORT
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 
 @onready var players: Node3D = $Players
@@ -35,6 +38,9 @@ func _ready() -> void:
 	var mode_i := args.find("--mode")
 	if mode_i != -1 and mode_i + 1 < args.size():
 		%ModeSelect.selected = maxi(match_node.MODE_IDS.find(args[mode_i + 1]), 0)
+	var port_i := args.find("--port")
+	if port_i != -1 and port_i + 1 < args.size():
+		port = args[port_i + 1].to_int()
 	if "--no-bots" in args:
 		%FillBots.button_pressed = false
 	if "--host" in args:
@@ -48,15 +54,15 @@ func _ready() -> void:
 
 func host(dedicated := false) -> void:
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_server(PORT, MAX_PLAYERS)
+	var err := peer.create_server(port, MAX_PLAYERS)
 	if err != OK:
-		status_label.text = "Could not host on port %d (error %d)" % [PORT, err]
+		status_label.text = "Could not host on port %d (error %d)" % [port, err]
 		return
 	multiplayer.multiplayer_peer = peer
 	multiplayer.peer_connected.connect(_add_player)
 	multiplayer.peer_disconnected.connect(_remove_player)
 	menu.hide()
-	print("Hosting on port %d%s" % [PORT, " (dedicated)" if dedicated else ""])
+	print("Hosting on port %d%s" % [port, " (dedicated)" if dedicated else ""])
 	if dedicated:
 		Engine.max_fps = Engine.physics_ticks_per_second
 	_fill_bots = %FillBots.button_pressed
@@ -69,7 +75,7 @@ func host(dedicated := false) -> void:
 
 func join(address: String) -> void:
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_client(address, PORT)
+	var err := peer.create_client(address, port)
 	if err != OK:
 		status_label.text = "Could not connect (error %d)" % err
 		return

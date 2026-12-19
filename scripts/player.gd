@@ -14,7 +14,13 @@ extends CharacterBody3D
 ##   *request* shots, reloads, abilities and hero swaps.
 
 const ADS_SPEED_MULT := 0.55
-const JUMP_VELOCITY := 5.5
+const JUMP_VELOCITY := 8.0
+## Heavier than default gravity so jumps are quick, not floaty. Falling is
+## heavier still.
+const GRAVITY := 22.0
+const FALL_GRAVITY_MULT := 1.3
+## Footstep every this many metres walked.
+const STEP_DISTANCE := 2.4
 const GROUND_ACCEL := 14.0
 const AIR_ACCEL := 3.0
 
@@ -58,6 +64,8 @@ var player_name := "":
 var team := -1:
 	set(value):
 		team = value
+		collision_layer = Teams.body_layer(team)
+		collision_mask = Teams.body_mask(team)
 		_apply_look()
 var hero_index := 0:
 	set(value):
@@ -123,7 +131,15 @@ var _heal_field_power := 0.0
 var _heal_field_radius := 0.0
 var _heal_field_acc := 0.0
 
-var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+# Sound bookkeeping (client side).
+var _step_acc := 0.0
+var _last_sound_pos := Vector3.ZERO
+var _was_on_floor := true
+var _fall_speed := 0.0
+var _prev_health := -1
+var _prev_reloading := false
+var _reload_started_ms := 0
+var _prev_ult_ready := false
 
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
@@ -218,15 +234,33 @@ func _physics_process(delta: float) -> void:
 		_predict(delta)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	# Other peers' players on a client: show them slightly in the past,
 	# blended between server snapshots.
-	if multiplayer.is_server() or _is_local or _snapshots.is_empty():
+	if not multiplayer.is_server() and not _is_local and not _snapshots.is_empty():
+		var state := _snapshots.sample(NetClock.render_tick())
+		global_position = state[0]
+		rotation.y = state[1]
+		camera_pivot.rotation.x = state[2]
+	_footsteps(delta)
+
+
+## Footstep sounds from how far the (visible) character moved on the ground.
+func _footsteps(delta: float) -> void:
+	var moved := global_position - _last_sound_pos
+	_last_sound_pos = global_position
+	var flat := Vector2(moved.x, moved.z).length()
+	# Grounded-ish: not moving much vertically, and not teleporting.
+	if not alive or flat > 3.0 or absf(moved.y) > 4.0 * delta or flat < 0.5 * delta:
+		_step_acc = minf(_step_acc, STEP_DISTANCE * 0.5)
 		return
-	var state := _snapshots.sample(NetClock.render_tick())
-	global_position = state[0]
-	rotation.y = state[1]
-	camera_pivot.rotation.x = state[2]
+	_step_acc += flat
+	if _step_acc >= STEP_DISTANCE:
+		_step_acc = 0.0
+		if _is_local:
+			Sfx.play("step", -16.0, 0.15)
+		else:
+			Sfx.play_at("step", global_position, -6.0, 0.15)
 
 
 # --- Input commands ---------------------------------------------------------
@@ -247,6 +281,8 @@ func _human_intent() -> Dictionary:
 	intent.aim = alt and hero.has_ads()
 	intent.fire = Input.is_action_pressed("fire")
 	intent.jump = Input.is_action_just_pressed("jump")
+	if intent.jump and is_on_floor():
+		Sfx.play("jump", -10.0, 0.1)
 	intent.reload = Input.is_action_just_pressed("reload")
 	intent.abilities = [Input.is_action_just_pressed("ability_shift"),
 		Input.is_action_just_pressed("ability_e"), alt and not hero.has_ads()]
@@ -280,7 +316,7 @@ func _simulate(cmd: Array, delta: float) -> void:
 	aiming = buttons & BUTTON_AIM != 0
 
 	if not is_on_floor():
-		velocity.y -= _gravity * delta
+		velocity.y -= GRAVITY * delta * (FALL_GRAVITY_MULT if velocity.y < 0.0 else 1.0)
 	elif buttons & BUTTON_JUMP:
 		velocity.y = JUMP_VELOCITY
 
@@ -433,6 +469,8 @@ func _try_fire(aim_point: Vector3) -> void:
 		return
 	if ammo <= 0:
 		_fire_cooldown = 0.25
+		if _is_local:
+			Sfx.play("empty", -6.0)
 		request_reload.rpc_id(1)
 		return
 	_fire_cooldown = 1.0 / (weapon.fire_rate * fire_rate_mult)
@@ -457,6 +495,7 @@ func _update_camera(delta: float) -> void:
 
 
 func _update_hud(delta: float) -> void:
+	_local_sounds()
 	$HUD/Health.text = "HP %d / %d" % [health, hero.max_health]
 	$HUD/Ammo.text = ("RELOADING..." if reloading
 		else "%s  %d / %d" % [weapon.display_name, ammo, weapon.magazine])
@@ -481,6 +520,31 @@ func _update_hud(delta: float) -> void:
 	$HUD/Status.visible = not alive
 	_hit_marker_time -= delta
 	$HUD/HitMarker.visible = _hit_marker_time > 0.0
+
+
+## Sounds for your own player, from state changes the server synced to us.
+func _local_sounds() -> void:
+	if _prev_health >= 0 and health < _prev_health and alive:
+		Sfx.play("hurt", -4.0, 0.1)
+	_prev_health = health
+	if reloading and not _prev_reloading:
+		Sfx.play("reload", -6.0)
+		_reload_started_ms = Time.get_ticks_msec()
+	_prev_reloading = reloading
+	$HUD/ReloadRing.visible = reloading
+	if reloading:
+		$HUD/ReloadRing.progress = clampf(
+			(Time.get_ticks_msec() - _reload_started_ms) / (weapon.reload_time * 1000.0), 0.0, 1.0)
+	var ult_ready := ult_charge >= 1.0
+	if ult_ready and not _prev_ult_ready:
+		Sfx.play("ult_ready", -4.0)
+	_prev_ult_ready = ult_ready
+	# Landing / jumping (after this tick's movement).
+	var on_floor := is_on_floor()
+	if on_floor and not _was_on_floor and _fall_speed > 6.0:
+		Sfx.play("land", -8.0, 0.1)
+	_was_on_floor = on_floor
+	_fall_speed = maxf(-velocity.y, 0.0) if not on_floor else 0.0
 
 
 func _cooldown_text(slot: int) -> String:
@@ -695,6 +759,7 @@ func _use_ability(ability: AbilityData) -> void:
 			_heal_field_acc = 0.0
 	if ability.radius > 0.0:
 		ability_fx.rpc(ability.kind, global_position, ability.radius, maxf(ability.duration, 0.35))
+	sound_at.rpc(ABILITY_SOUNDS.get(ability.kind, "dash"), global_position)
 
 
 ## True if no world geometry is between the two points.
@@ -789,6 +854,7 @@ func confirm_hit(killed: bool) -> void:
 		return
 	_hit_marker_time = 0.15
 	$HUD/HitMarker.modulate = Color.RED if killed else Color.WHITE
+	Sfx.play("kill" if killed else "hit", -6.0 if killed else -10.0)
 
 
 ## Server told the owner an ability went off: start the cooldown display.
@@ -804,6 +870,11 @@ func ability_used(slot: int, cooldown: float) -> void:
 func show_shots(from: Vector3, ends: PackedVector3Array) -> void:
 	if multiplayer.get_remote_sender_id() != 1 or DisplayServer.get_name() == "headless":
 		return
+	if _is_local:
+		Sfx.play(weapon.fire_sound, -8.0, 0.06)
+	else:
+		Sfx.play_at(weapon.fire_sound, from, -2.0)
+		_whizz(from, ends)
 	var mesh := ImmediateMesh.new()
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -842,6 +913,54 @@ func ability_fx(kind: int, pos: Vector3, radius: float, lifetime: float) -> void
 	_spawn_fx(ring, pos + Vector3.UP * 0.1, lifetime)
 
 
+## Metres from your head within which an enemy shot "whizzes" past.
+const WHIZZ_RADIUS := 2.5
+
+
+## Someone else's shot: if a tracer passed close to the camera, play a whizz
+## at the closest point (once per shot, even for shotguns).
+func _whizz(from: Vector3, ends: PackedVector3Array) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var me := cam.global_position
+	var best := WHIZZ_RADIUS
+	var best_point := Vector3.ZERO
+	for end in ends:
+		var point := Geometry3D.get_closest_point_to_segment(me, from, end)
+		# Not if it hit right at us (that's a hit, not a near miss) or started here.
+		if point.is_equal_approx(end) or point.is_equal_approx(from):
+			continue
+		var d := point.distance_to(me)
+		if d < best:
+			best = d
+			best_point = point
+	if best < WHIZZ_RADIUS:
+		Sfx.play_at("whizz", best_point, 2.0, 0.15)
+
+
+const ABILITY_SOUNDS := {
+	AbilityData.Kind.DASH: "dash",
+	AbilityData.Kind.LEAP: "leap",
+	AbilityData.Kind.OVERCHARGE: "overcharge",
+	AbilityData.Kind.FORTIFY: "fortify",
+	AbilityData.Kind.TEAM_FORTIFY: "fortify",
+	AbilityData.Kind.HEAL_PULSE: "heal",
+	AbilityData.Kind.HEAL_FIELD: "heal",
+	AbilityData.Kind.HASTE_FIELD: "haste",
+	AbilityData.Kind.NOVA: "nova",
+}
+
+
+## Server -> everyone: a sound at a spot (your own player's sounds play flat).
+@rpc("authority", "call_local", "unreliable")
+func sound_at(sound: String, pos: Vector3) -> void:
+	if _is_local:
+		Sfx.play(sound, -4.0)
+	else:
+		Sfx.play_at(sound, pos)
+
+
 func _spawn_fx(mesh: Mesh, pos: Vector3, lifetime: float) -> void:
 	var fx := MeshInstance3D.new()
 	fx.mesh = mesh
@@ -852,6 +971,11 @@ func _spawn_fx(mesh: Mesh, pos: Vector3, lifetime: float) -> void:
 
 
 func _set_alive(value: bool) -> void:
+	if is_node_ready() and value != alive:
+		if _is_local:
+			Sfx.play("respawn" if value else "death", -4.0)
+		elif not value:
+			Sfx.play_at("death", global_position)
 	alive = value
 	visible = value
 	var shape := get_node_or_null("CollisionShape3D")

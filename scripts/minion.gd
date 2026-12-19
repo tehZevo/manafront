@@ -17,6 +17,8 @@ const RETARGET_INTERVAL := 0.25
 var team := 0:
 	set(value):
 		team = value
+		collision_layer = Teams.body_layer(team)
+		collision_mask = Teams.body_mask(team)
 		_apply_look()
 var health := MAX_HEALTH
 var alive := true
@@ -175,4 +177,5 @@ func take_damage(amount: int, _attacker: Node) -> bool:
 func show_shot(from: Vector3, to: Vector3) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	Sfx.play_at("minion_shot", from, -6.0)
 	Fx.line(get_tree(), from, to, Teams.color(team).lightened(0.5), 0.06)

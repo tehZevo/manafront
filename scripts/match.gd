@@ -60,7 +60,7 @@ func start_match(new_mode: int) -> void:
 	for p in _players():
 		p.ult_charge = 0.0
 		p.server_respawn()
-	announce("[b]%s[/b] started" % MODE_NAMES[mode])
+	announce("[b]%s[/b] started" % MODE_NAMES[mode], "match_start")
 
 
 func score(team: int) -> float:
@@ -111,7 +111,7 @@ func _tick_ctf(delta: float) -> void:
 		if own_flag.state == Flag.State.HOME \
 				and carrier.global_position.distance_to(own_flag.home_position) <= CTF_CAPTURE_RADIUS:
 			_add_score(carrier.team, 1.0)
-			announce("%s captured the %s" % [who(carrier), Teams.bbcode(f.team, Teams.team_name(f.team) + " flag")])
+			announce("%s captured the %s" % [who(carrier), Teams.bbcode(f.team, Teams.team_name(f.team) + " flag")], "flag_capture")
 			f.return_home()
 
 
@@ -174,7 +174,7 @@ func _check_end() -> void:
 		winner = -1
 	phase = Phase.ENDED
 	time_left = END_SCREEN_TIME
-	announce("Match over: " + ("draw" if winner == -1 else Teams.bbcode(winner, Teams.team_name(winner) + " wins")))
+	announce("Match over: " + ("draw" if winner == -1 else Teams.bbcode(winner, Teams.team_name(winner) + " wins")), "match_end")
 
 
 # --- Kill feed / announcements ----------------------------------------------
@@ -183,11 +183,12 @@ const FEED_LINES := 6
 const FEED_TIME := 6.0
 
 
-## Server: show a line in everyone's feed (BBCode allowed).
-func announce(text: String) -> void:
+## Server: show a line in everyone's feed (BBCode allowed), optionally with a
+## sound from assets/sfx.
+func announce(text: String, sound := "") -> void:
 	if multiplayer.is_server():
 		print(text)
-		feed.rpc(text)
+		feed.rpc(text, sound)
 
 
 ## Server: kill feed line for `victim` being eliminated by `attacker`.
@@ -207,7 +208,9 @@ func who(node: Node) -> String:
 
 
 @rpc("authority", "call_local", "reliable")
-func feed(text: String) -> void:
+func feed(text: String, sound := "") -> void:
+	if sound != "":
+		Sfx.play(sound, -4.0)
 	var box: VBoxContainer = $HUD/Feed
 	var line := RichTextLabel.new()
 	line.bbcode_enabled = true
