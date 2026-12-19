@@ -122,7 +122,9 @@ The server is authoritative for everything, movement included.
 - The server also owns team, hero, health, ammo, effects and alive/dead (`ServerSync`), and runs all hit detection,
   abilities (dash and leap included) and objectives. Clients only request shots, reloads, abilities and hero swaps.
   Shots are checked for ammo and fire rate, then raycast from the character's head toward the client's crosshair
-  point. There's no lag compensation yet, so you have to lead remote targets by your ping.
+  point. Shots are lag-compensated (`scripts/lag_comp.gd`): the client sends the server tick it was seeing others at,
+  and the server checks the shot against where players and minions were at that tick (up to 250 ms back), so you
+  hit what was under your crosshair.
 
 ## Layout
 

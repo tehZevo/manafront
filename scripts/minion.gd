@@ -33,6 +33,8 @@ var sync_tick := 0:
 			_snapshots.push(value, sync_pos, sync_yaw, 0.0)
 
 var _snapshots := SnapshotBuffer.new()
+## Server: recent positions, for lag-compensated shots.
+var _lag_history := SnapshotBuffer.new()
 
 ## Server only: where to walk (the enemy base).
 var goal := Vector3.ZERO
@@ -80,6 +82,7 @@ func _physics_process(delta: float) -> void:
 	sync_pos = global_position
 	sync_yaw = rotation.y
 	sync_tick = Engine.get_physics_frames()
+	_lag_history.push(sync_tick, global_position, rotation.y, 0.0)
 
 
 func _server_step(delta: float) -> void:
@@ -112,6 +115,13 @@ func _server_step(delta: float) -> void:
 	velocity.x = move.x
 	velocity.z = move.z
 	move_and_slide()
+
+
+## Where this minion was at server `tick` (-1 = now). Server only.
+func position_at(tick: float) -> Vector3:
+	if tick < 0.0 or _lag_history.is_empty():
+		return global_position
+	return _lag_history.sample(tick)[0]
 
 
 ## Direction toward `dest` along the navmesh (straight line until it's baked).

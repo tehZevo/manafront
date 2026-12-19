@@ -98,6 +98,8 @@ var aiming := false
 var _is_local := false # the human playing on this machine
 var _move_input := Vector2.ZERO
 var _snapshots := SnapshotBuffer.new()
+## Server: this player's recent positions, for lag-compensated shots.
+var _lag_history := SnapshotBuffer.new()
 
 # Owning client: prediction history, [input command, predicted position].
 var _input_seq := 0
@@ -460,10 +462,18 @@ func _publish_snapshot() -> void:
 	sync_dash = _dash_time
 	sync_ack = _last_processed_seq
 	sync_tick = Engine.get_physics_frames()
+	_lag_history.push(sync_tick, global_position, rotation.y, 0.0)
 
 
 ## True if the current RPC came from this player's controller (or the server
 ## calling locally, which covers the host's player and bots).
+## Where this player was at server `tick` (-1 = now). Server only.
+func position_at(tick: float) -> Vector3:
+	if tick < 0.0 or _lag_history.is_empty():
+		return global_position
+	return _lag_history.sample(tick)[0]
+
+
 ## Pre-round: held in place, no shooting or abilities.
 func _locked() -> bool:
 	var m := get_tree().get_first_node_in_group("match")
@@ -485,7 +495,9 @@ func _try_fire(aim_point: Vector3) -> void:
 		request_reload.rpc_id(1)
 		return
 	_fire_cooldown = 1.0 / (weapon.fire_rate * fire_rate_mult)
-	request_fire.rpc_id(1, aim_point)
+	# Tell the server which moment we were seeing others at (lag compensation).
+	var view_tick := -1.0 if multiplayer.is_server() else NetClock.render_tick()
+	request_fire.rpc_id(1, aim_point, view_tick)
 
 
 ## What the crosshair is pointing at, from the camera.
@@ -586,7 +598,7 @@ func _apply_look() -> void:
 # --- Server-side gameplay ---------------------------------------------------
 
 @rpc("any_peer", "call_local", "reliable")
-func request_fire(aim_point: Vector3) -> void:
+func request_fire(aim_point: Vector3, view_tick := -1.0) -> void:
 	if not multiplayer.is_server() or not _from_owner():
 		return
 	if not alive or reloading or ammo <= 0 or _locked():
@@ -602,15 +614,14 @@ func request_fire(aim_point: Vector3) -> void:
 	# can't hit things the camera sees but the character can't.
 	var origin := global_position + Vector3.UP * EYE_HEIGHT
 	var aim_dir := (aim_point - origin).normalized()
-	var space := get_world_3d().direct_space_state
+	var tick := LagComp.clamp_tick(view_tick)
 	var ends := PackedVector3Array()
 	var hit_any := false
 	var killed_any := false
 	for i in weapon.pellets:
 		var dir := _spread(aim_dir, weapon.spread_degrees)
 		var end := origin + dir * weapon.max_range
-		var query := PhysicsRayQueryParameters3D.create(origin, end, HIT_MASK, [get_rid()])
-		var hit := space.intersect_ray(query)
+		var hit := LagComp.trace(self, origin, end, tick)
 		if hit:
 			end = hit.position
 			var target = hit.collider
