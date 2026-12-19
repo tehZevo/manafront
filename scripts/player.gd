@@ -80,6 +80,13 @@ var fire_rate_mult := 1.0
 var haste_mult := 1.0
 ## 0..1; ultimate is ready at 1.
 var ult_charge := 0.0
+## Hologram barrier (heroes with HeroData.shield_max): raised while right mouse
+## is held, soaks enemy fire for anyone behind it, recharges while lowered.
+## Once broken it stays down until fully recharged.
+var shield_up := false:
+	set = _set_shield_up
+var shield_health := 0.0
+var shield_broken := false
 var fortified := false:
 	set(value):
 		fortified = value
@@ -143,6 +150,10 @@ var _prev_reloading := false
 var _reload_started_ms := 0
 var _last_hurt_sound_ms := 0
 var _prev_ult_ready := false
+var _shield_held := false # server: barrier button in the last command
+var _shield_down_ms := 0 # server: when the barrier last went down
+var _barrier: MeshInstance3D
+var _barrier_mat: StandardMaterial3D
 
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
@@ -173,6 +184,12 @@ func _ready() -> void:
 	if multiplayer.is_server():
 		health = hero.max_health
 		ammo = weapon.magazine
+		shield_health = hero.shield_max
+	_make_barrier()
+	var names: PackedStringArray = []
+	for i in Heroes.LIST.size():
+		names.append("[%d] %s" % [i + 1, Heroes.LIST[i].display_name])
+	$HUD/HeroHint.text = "Swap hero: " + "  ".join(names)
 	spring_arm.add_excluded_object(get_rid())
 	_is_local = owner_id == multiplayer.get_unique_id() and not is_bot
 	if not multiplayer.is_server():
@@ -246,6 +263,8 @@ func _process(delta: float) -> void:
 		global_position = state[0]
 		rotation.y = state[1]
 		camera_pivot.rotation.x = state[2]
+	if _barrier.visible and hero.shield_max > 0.0:
+		_barrier_mat.albedo_color.a = lerpf(0.12, 0.4, shield_health / hero.shield_max)
 	_footsteps(delta)
 
 
@@ -272,6 +291,8 @@ func _footsteps(delta: float) -> void:
 const BUTTON_JUMP := 1
 const BUTTON_AIM := 4
 const BUTTON_FIRE := 8
+const BUTTON_SHIELD := 16
+const SHIELD_SPEED_MULT := 0.65
 
 
 ## What a human wants to do this frame, read from the keyboard and mouse.
@@ -283,6 +304,7 @@ func _human_intent() -> Dictionary:
 	intent.move = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var alt := Input.is_action_pressed("aim")
 	intent.aim = alt and hero.has_ads()
+	intent.shield = alt and hero.shield_max > 0.0
 	intent.fire = Input.is_action_pressed("fire")
 	intent.jump = Input.is_action_just_pressed("jump")
 	if intent.jump and is_on_floor():
@@ -305,6 +327,8 @@ func _make_command(intent: Dictionary) -> Array:
 		buttons |= BUTTON_AIM
 	if intent.get("fire", false):
 		buttons |= BUTTON_FIRE
+	if intent.get("shield", false):
+		buttons |= BUTTON_SHIELD
 	_input_seq += 1
 	return [_input_seq, move.x, move.y, rotation.y, camera_pivot.rotation.x, buttons]
 
@@ -321,6 +345,7 @@ func _simulate(cmd: Array, delta: float) -> void:
 		buttons = 0
 	_move_input = input
 	aiming = buttons & BUTTON_AIM != 0
+	_shield_held = buttons & BUTTON_SHIELD != 0 and hero.shield_max > 0.0
 
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta * (FALL_GRAVITY_MULT if velocity.y < 0.0 else 1.0)
@@ -332,6 +357,8 @@ func _simulate(cmd: Array, delta: float) -> void:
 		var speed := hero.move_speed * haste_mult
 		if aiming:
 			speed *= ADS_SPEED_MULT
+		if _shield_held and not shield_broken:
+			speed *= SHIELD_SPEED_MULT
 		var target := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized() * speed
 		# In the air, only steer when there's input so leaps keep their momentum.
 		if is_on_floor() or input != Vector2.ZERO:
@@ -349,7 +376,9 @@ func _do_actions(intent: Dictionary, delta: float) -> void:
 	if _locked():
 		return
 	_fire_cooldown -= delta
-	if intent.get("fire", false):
+	# No shooting from behind your own barrier.
+	var shielding: bool = intent.get("shield", false) and not shield_broken
+	if intent.get("fire", false) and not shielding and not shield_up:
 		_try_fire(intent.get("aim_point", _get_aim_point() if _is_local else global_position))
 	if intent.get("reload", false):
 		request_reload.rpc_id(1)
@@ -476,6 +505,13 @@ func position_at(tick: float) -> Vector3:
 	return _lag_history.sample(tick)[0]
 
 
+## Which way this player faced at server `tick` (-1 = now). Server only.
+func yaw_at(tick: float) -> float:
+	if tick < 0.0 or _lag_history.is_empty():
+		return rotation.y
+	return _lag_history.sample(tick)[1]
+
+
 ## Pre-round: held in place, no shooting or abilities.
 func _locked() -> bool:
 	var m := get_tree().get_first_node_in_group("match")
@@ -531,6 +567,9 @@ func _update_hud(delta: float) -> void:
 		var a := hero.ability(slot)
 		if a:
 			parts.append("[%s] %s  %s" % [["Shift", "E", "RMB"][slot], a.display_name, _cooldown_text(slot)])
+	if hero.shield_max > 0.0:
+		var pct := int(shield_health / hero.shield_max * 100.0)
+		parts.append("[RMB] Barrier  %s%d%%" % ["BROKEN " if shield_broken else "", pct])
 	parts.append("[Q] %s  %s" % [hero.ability_ult.display_name,
 		"READY!" if ult_charge >= 1.0 else "%d%%" % int(ult_charge * 100.0)])
 	$HUD/Abilities.text = "      ".join(parts)
@@ -592,6 +631,8 @@ func _apply_look() -> void:
 	$Visor.material_override = visor_mat
 	$Visor.position.z = -0.36 * hero.body_scale
 	$NameTag.text = "%s\n%s" % [player_name, hero.display_name]
+	_barrier_mat.albedo_color = Color(Teams.color(team).lightened(0.4), _barrier_mat.albedo_color.a)
+	_barrier_mat.emission = Teams.color(team)
 	$NameTag.modulate = Teams.color(team)
 
 
@@ -601,7 +642,7 @@ func _apply_look() -> void:
 func request_fire(aim_point: Vector3, view_tick := -1.0) -> void:
 	if not multiplayer.is_server() or not _from_owner():
 		return
-	if not alive or reloading or ammo <= 0 or _locked():
+	if not alive or reloading or ammo <= 0 or _locked() or shield_up:
 		return
 	var now := Time.get_ticks_msec()
 	# 20% slack for network jitter.
@@ -618,6 +659,7 @@ func request_fire(aim_point: Vector3, view_tick := -1.0) -> void:
 	var ends := PackedVector3Array()
 	var hit_any := false
 	var killed_any := false
+	var shield_hit := Vector3.INF
 	for i in weapon.pellets:
 		var dir := _spread(aim_dir, weapon.spread_degrees)
 		var end := origin + dir * weapon.max_range
@@ -630,8 +672,15 @@ func request_fire(aim_point: Vector3, view_tick := -1.0) -> void:
 				if target is Structure:
 					damage = int(damage * STRUCTURE_DAMAGE_MULT)
 				var before: int = target.health
+				if hit.get("shield", false):
+					add_ult_points(target.damage_shield(damage))
+					shield_hit = end
+					ends.append(end)
+					continue
 				# Kill sound is for heroes only (minions would spam it).
-				if target.take_damage(damage, self) and target is Player:
+				var died: bool = (target.take_damage(damage, self, true) if target is Player
+					else target.take_damage(damage, self))
+				if died and target is Player:
 					killed_any = true
 				if target.health < before:
 					hit_any = true
@@ -640,6 +689,8 @@ func request_fire(aim_point: Vector3, view_tick := -1.0) -> void:
 
 	if hit_any:
 		confirm_hit.rpc_id(owner_id, killed_any)
+	if shield_hit != Vector3.INF:
+		sound_at.rpc("shield_hit", shield_hit)
 	var muzzle := gun.global_position - gun.global_basis.z * 0.3
 	show_shots.rpc(muzzle, ends)
 	if ammo == 0:
@@ -825,6 +876,55 @@ func _update_effects(delta: float) -> void:
 		_damage_mult = 1.0
 	if haste_mult != 1.0 and now >= _haste_end_ms:
 		haste_mult = 1.0
+	_update_shield(delta, now)
+
+
+## Server: raise/lower the barrier from the held button, and recharge it.
+func _update_shield(delta: float, now: int) -> void:
+	if hero.shield_max <= 0.0:
+		shield_up = false
+		return
+	var want := _shield_held and alive and not shield_broken and shield_health > 0.0 and not _locked()
+	if want != shield_up:
+		shield_up = want
+		if not want:
+			_shield_down_ms = now
+	if not shield_up and shield_health < hero.shield_max \
+			and now - _shield_down_ms >= hero.shield_regen_delay * 1000.0:
+		shield_health = minf(shield_health + hero.shield_regen * delta, hero.shield_max)
+	if shield_broken and shield_health >= hero.shield_max:
+		shield_broken = false
+
+
+## Server: the barrier soaks `amount`. Returns how much it absorbed.
+func damage_shield(amount: float) -> float:
+	if not shield_up:
+		return 0.0
+	var absorbed := minf(amount, shield_health)
+	shield_health -= absorbed
+	if shield_health <= 0.0:
+		shield_health = 0.0
+		shield_broken = true
+		shield_up = false
+		_shield_down_ms = Time.get_ticks_msec()
+		sound_at.rpc("shield_break", global_position + Vector3.UP)
+	return absorbed
+
+
+## Server: an enemy barrier (of `attacker_team`'s enemies) between `from` and
+## this player's chest, or null.
+func _barrier_blocking(from: Vector3, attacker_team: int) -> Player:
+	var to := global_position + Vector3.UP
+	var length := from.distance_to(to)
+	if length < 0.01:
+		return null
+	var dir := (to - from) / length
+	for p in get_tree().get_nodes_in_group("players"):
+		if p.alive and p.shield_up and p.team != attacker_team:
+			var d := LagComp.ray_barrier(from, dir, p.global_position, p.rotation.y)
+			if d >= 0.0 and d <= length:
+				return p
+	return null
 
 
 func _clear_effects() -> void:
@@ -832,12 +932,20 @@ func _clear_effects() -> void:
 	haste_mult = 1.0
 	fortified = false
 	_damage_mult = 1.0
+	shield_up = false
 
 
-## Returns true if this damage eliminated the player.
-func take_damage(amount: int, attacker: Node) -> bool:
+## Returns true if this damage eliminated the player. `traced` = the caller
+## already checked barriers (hitscan); otherwise an enemy barrier between the
+## attacker and us takes the hit instead.
+func take_damage(amount: int, attacker: Node, traced := false) -> bool:
 	if not multiplayer.is_server() or not alive:
 		return false
+	if not traced and attacker is Node3D and "team" in attacker:
+		var blocker := _barrier_blocking(attacker.global_position + Vector3.UP, attacker.team)
+		if blocker:
+			blocker.damage_shield(amount)
+			return false
 	var before := health
 	health = maxi(health - int(round(amount * _damage_mult)), 0)
 	if health < before and not is_bot and attacker is Node3D:
@@ -871,6 +979,8 @@ func server_respawn() -> void:
 	reloading = false
 	_reload_id += 1
 	_clear_effects()
+	shield_health = hero.shield_max
+	shield_broken = false
 	var arena := get_tree().get_first_node_in_group("arena")
 	global_position = arena.random_spawn(team)
 	velocity = Vector3.ZERO
@@ -1016,6 +1126,34 @@ func _spawn_fx(mesh: Mesh, pos: Vector3, lifetime: float) -> void:
 	get_tree().current_scene.add_child(fx)
 	fx.global_position = pos
 	get_tree().create_timer(lifetime).timeout.connect(fx.queue_free)
+
+
+func _make_barrier() -> void:
+	_barrier_mat = StandardMaterial3D.new()
+	_barrier_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_barrier_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_barrier_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_barrier_mat.albedo_color = Color(0.5, 0.9, 1, 0.4)
+	var box := BoxMesh.new()
+	box.size = Vector3(LagComp.BARRIER_HALF_WIDTH * 2.0, LagComp.BARRIER_HALF_HEIGHT * 2.0, 0.06)
+	box.material = _barrier_mat
+	_barrier = MeshInstance3D.new()
+	_barrier.name = "Barrier"
+	_barrier.mesh = box
+	_barrier.position = Vector3(0.0, LagComp.BARRIER_CENTER_Y, -LagComp.BARRIER_FORWARD)
+	_barrier.visible = shield_up
+	add_child(_barrier)
+
+
+func _set_shield_up(value: bool) -> void:
+	if value and not shield_up and is_node_ready():
+		if _is_local:
+			Sfx.play("shield_up", -6.0)
+		else:
+			Sfx.play_at("shield_up", global_position)
+	shield_up = value
+	if _barrier:
+		_barrier.visible = value
 
 
 func _set_alive(value: bool) -> void:

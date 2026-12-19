@@ -19,6 +19,8 @@ const MIX := {
 	"shot_rifle": -20.0,
 	"shot_pistol": -19.0,
 	"shot_shotgun": -18.0,
+	"shot_cannon": -16.0,
+	"shield_hit": -6.0,
 	"whizz": -17.0,
 	"minion_shot": -16.0,
 	"tower_shot": -8.0,

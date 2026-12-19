@@ -54,6 +54,10 @@ hero_3={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":51)]
 }
+hero_4={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":52)]
+}
 ultimate={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":81)]

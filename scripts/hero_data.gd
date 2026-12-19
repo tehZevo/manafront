@@ -1,8 +1,8 @@
 class_name HeroData
 extends Resource
 ## A playable hero: stats, look, weapon and abilities.
-## Keys: Shift = ability_shift, E = ability_e, right mouse = ability_alt (only if
-## set; heroes without one aim down sights instead), Q = ability_ult.
+## Keys: Shift = ability_shift, E = ability_e, right mouse = ability_alt or the
+## barrier (heroes with neither aim down sights instead), Q = ability_ult.
 
 @export var display_name := "Hero"
 @export var role := "Damage"
@@ -21,6 +21,13 @@ extends Resource
 @export var ability_ult: AbilityData
 ## Charge points needed for the ultimate (1 point per damage or healing).
 @export var ult_cost := 1800.0
+@export_group("Barrier")
+## Hologram barrier held on right mouse (0 = none). Its health.
+@export var shield_max := 0.0
+## Barrier health regained per second while lowered.
+@export var shield_regen := 120.0
+## Seconds after lowering (or breaking) before it starts recharging.
+@export var shield_regen_delay := 1.5
 
 
 ## Ability in a slot: 0 = Shift, 1 = E, 2 = right mouse (may be null).
@@ -33,4 +40,4 @@ func ability(slot: int) -> AbilityData:
 
 
 func has_ads() -> bool:
-	return ability_alt == null
+	return ability_alt == null and shield_max <= 0.0

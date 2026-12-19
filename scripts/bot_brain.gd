@@ -86,6 +86,11 @@ func think(delta: float) -> Dictionary:
 	else:
 		_stuck_time = 0.0
 
+	if player.hero.shield_max > 0.0:
+		intent.shield = _want_shield(in_combat, delta)
+		if intent.shield:
+			intent.erase("fire")
+
 	intent.abilities = []
 	for slot in Player.ABILITY_SLOTS:
 		intent.abilities.append(_want(player.hero.ability(slot), goal_dist, in_combat))
@@ -213,6 +218,24 @@ static func _yaw_to(dir: Vector3) -> float:
 
 
 # --- Abilities --------------------------------------------------------------
+
+var _shield_phase := 0.0
+var _shielding := false
+
+
+## Barrier heroes: in a fight, alternate holding the barrier and shooting
+## (holding longer when hurt). Never while it's broken or nearly empty.
+func _want_shield(in_combat: bool, delta: float) -> bool:
+	var frac := player.shield_health / player.hero.shield_max
+	if not in_combat or player.shield_broken or frac < 0.25:
+		_shielding = false
+		return false
+	_shield_phase -= delta
+	if _shield_phase <= 0.0:
+		_shielding = not _shielding
+		var hurt := player.health < player.hero.max_health * 0.5
+		_shield_phase = randf_range(1.5, 3.0) if _shielding == hurt else randf_range(1.0, 2.0)
+	return _shielding
 
 func _want(a: AbilityData, goal_dist: float, in_combat: bool) -> bool:
 	if a == null:

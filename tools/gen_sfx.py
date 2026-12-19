@@ -168,6 +168,15 @@ SOUNDS = {
     "countdown": lambda: tone(988, 0.12, .002, 2.5, (1, .4)),
     "match_start": lambda: seq((0.0, tone(392, 0.25, .01, 1, (1, .5, .3))), (0.3, tone(392, 0.25, .01, 1, (1, .5, .3))),
                                (0.6, tone(784, 0.7, .01, 1.2, (1, .5, .3)))),
+    # Palisade: hologram barrier and heavy cannon.
+    "shield_up": lambda: mix(sweep(180, 520, 0.3, "saw") * env(int(RATE * .3), .03, 1.2) * .35,
+                             lowpass(noise(0.3), 1800) * env(int(RATE * .3), .05, 1.5) * .3),
+    "shield_hit": lambda: mix(highpass(noise(0.06), 3000) * env(int(RATE * .06), .0005, 3) * .5,
+                              sweep(900, 600, 0.08) * env(int(RATE * .08), .0005, 2.5) * .4),
+    "shield_break": lambda: mix(highpass(noise(0.7), 1200) * env(int(RATE * .7), .001, 1.8) * .7,
+                                sweep(700, 90, 0.6, "saw") * env(int(RATE * .6), .002, 1.5) * .5),
+    "shot_cannon": lambda: mix(boom(0.5, 3500, 100, 50) * 1.1,
+                               sweep(500, 120, 0.2, "square") * env(int(RATE * .2), .001, 2) * .3),
     "match_end": lambda: mix(tone(523, 1.5, .02, 1.5), tone(659, 1.5, .02, 1.5), tone(784, 1.5, .02, 1.5)),
 }
 

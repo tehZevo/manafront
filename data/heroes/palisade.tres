@@ -1,0 +1,50 @@
+[gd_resource type="Resource" script_class="HeroData" format=3]
+
+[ext_resource type="Script" path="res://scripts/hero_data.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/ability_data.gd" id="2"]
+[ext_resource type="Resource" path="res://data/weapons/breaker_cannon.tres" id="3"]
+
+[sub_resource type="Resource" id="ability_shift"]
+script = ExtResource("2")
+display_name = "Charge"
+kind = 0
+cooldown = 8.0
+duration = 0.45
+power = 14.0
+vertical = 0.0
+radius = 0.0
+
+[sub_resource type="Resource" id="ability_e"]
+script = ExtResource("2")
+display_name = "Slam"
+kind = 6
+cooldown = 9.0
+duration = 0.0
+power = 45.0
+vertical = 0.0
+radius = 5.0
+
+[sub_resource type="Resource" id="ability_ult"]
+script = ExtResource("2")
+display_name = "Seismic Crash"
+kind = 6
+cooldown = 0.0
+duration = 0.0
+power = 120.0
+vertical = 0.0
+radius = 8.0
+
+[resource]
+script = ExtResource("1")
+display_name = "Palisade"
+role = "Tank"
+accent_color = Color(0.3, 0.95, 1, 1)
+max_health = 400
+move_speed = 5.0
+body_scale = 1.35
+weapon = ExtResource("3")
+ability_shift = SubResource("ability_shift")
+ability_e = SubResource("ability_e")
+ability_ult = SubResource("ability_ult")
+ult_cost = 900.0
+shield_max = 600.0

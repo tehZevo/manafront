@@ -37,10 +37,10 @@ Port: UDP 24680.
 | Fire | Left mouse (hold for automatic fire) |
 | Movement / buff ability | Shift |
 | Ability | E |
-| Alt ability or aim down sights | Right mouse: the hero's alt ability if it has one, otherwise aim down sights (closer camera, zoom, slower movement) |
+| Alt ability / barrier / aim down sights | Right mouse: the hero's alt ability or barrier if it has one, otherwise aim down sights (closer camera, zoom, slower movement) |
 | Reload | R (also automatic when empty) |
 | Ultimate | Q (when charged) |
-| Swap hero | 1 / 2 / 3 (respawns you at your base) |
+| Swap hero | 1 / 2 / 3 / 4 (respawns you at your base) |
 | Release / grab mouse | Esc / click |
 
 ## Teams
@@ -58,16 +58,23 @@ Heroes are data files in `data/heroes/`, weapons are in `data/weapons/`, and abi
 | Sprocket | Damage | 200 | Spark Rifle (automatic) | Blink Dash | Overcharge (faster firing, 4s) | Aim down sights | Arc Nova (160 damage to enemies within 9m) |
 | Bulwark | Tank | 350 | Scatter Cannon (shotgun) | Rocket Leap | Fortify (half damage taken, 4s) | Shockwave (55 damage within 4.5m) | Iron Bastion (team takes 35% damage, 5s) |
 | Thistle | Support | 175 | Thorn Pistol | Tailwind (team speed boost, 4s) | Bloom Pulse (heal 70 nearby) | Aim down sights | Overgrowth (healing zone, 60 HP/s, 5s) |
+| Palisade | Tank | 400 | Breaker Cannon (heavy single shot, 40) | Charge | Slam (45 damage within 5m) | Hold: Barrier | Seismic Crash (120 damage within 8m) |
+
+**Palisade's Barrier:** hold right mouse to raise a hologram wall in front of him. It has 600 HP of its own and
+soaks all enemy fire from the front (bullets, minions, tower lasers, novas) for him and anyone behind it;
+teammates shoot through it. He moves at 65% speed and can't shoot while it's up. Lowered, it recharges at
+120 HP/s after 1.5s. If it breaks it can't be raised again until fully recharged. Tune with `shield_max`,
+`shield_regen` and `shield_regen_delay` in the hero file.
 
 Every weapon has damage falloff: full damage up close, fading to a fraction at long range (Spark Rifle: full to
-18m, 35% at 38m+. Scatter Cannon: full to 7m, 25% at 18m+. Thorn Pistol: full to 22m, 45% at 42m+). Tune with
+18m, 35% at 38m+. Scatter Cannon: full to 7m, 25% at 18m+. Thorn Pistol: full to 22m, 45% at 42m+. Breaker Cannon: full to 10m, 30% at 25m+). Tune with
 `falloff_start`, `falloff_end` and `falloff_min` in the weapon files.
 
 There's no sprint; base move speeds are about 12% higher instead. To give a hero a right-mouse ability, set
 `ability_alt` in its hero file (that hero then loses aim down sights).
 
 **Ult charge:** 1 point per damage dealt (to heroes, minions, or buildings) or health healed, plus 5 points per
-second. Sprocket needs 1000 points, Bulwark 750 and Thistle 1250. Charge is kept through death but lost on hero swap.
+second. Sprocket needs 1000 points, Bulwark 750, Thistle 1250 and Palisade 900. Charge is kept through death but lost on hero swap.
 
 ## Game modes
 
