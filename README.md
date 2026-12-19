@@ -46,7 +46,8 @@ Port: UDP 24680.
 ## Teams
 
 Ember (orange) vs Tide (blue). New players join the smaller team. There's no friendly fire, and teammates walk
-through each other (enemies still block). Reloading shows a ring around the crosshair.
+through each other (enemies still block). Reloading shows a ring around the crosshair. When you're hit, the screen
+edges flash red (stronger for bigger hits) and a red arc around the crosshair points at whoever hit you.
 
 ## Heroes
 

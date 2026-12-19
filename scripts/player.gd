@@ -141,6 +141,7 @@ var _fall_speed := 0.0
 var _prev_health := -1
 var _prev_reloading := false
 var _reload_started_ms := 0
+var _last_hurt_sound_ms := 0
 var _prev_ult_ready := false
 
 @onready var camera_pivot: Node3D = $CameraPivot
@@ -186,6 +187,7 @@ func _ready() -> void:
 		_brain = BotBrain.new(self)
 	if _is_local:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		$HUD/DamageIndicator.player = self
 	print("[peer %d] player %s ready" % [multiplayer.get_unique_id(), name])
 
 
@@ -547,8 +549,6 @@ func _update_hud(delta: float) -> void:
 
 ## Sounds for your own player, from state changes the server synced to us.
 func _local_sounds() -> void:
-	if _prev_health >= 0 and health < _prev_health and alive:
-		Sfx.play("hurt", -4.0, 0.1)
 	_prev_health = health
 	if reloading and not _prev_reloading:
 		Sfx.play("reload", -6.0)
@@ -838,7 +838,10 @@ func _clear_effects() -> void:
 func take_damage(amount: int, attacker: Node) -> bool:
 	if not multiplayer.is_server() or not alive:
 		return false
+	var before := health
 	health = maxi(health - int(round(amount * _damage_mult)), 0)
+	if health < before and not is_bot and attacker is Node3D:
+		took_damage.rpc_id(owner_id, attacker.global_position, before - health)
 	if health == 0:
 		_die(attacker)
 		return true
@@ -883,9 +886,23 @@ func confirm_hit(killed: bool) -> void:
 		return
 	_hit_marker_time = 0.15
 	$HUD/HitMarker.modulate = Color.RED if killed else Color.WHITE
-	Sfx.play("hit", -5.0, 0.05)
 	if killed:
-		Sfx.play("kill", -3.0)
+		Sfx.play("kill", -1.0, 0.04)
+	else:
+		Sfx.play("hit", -3.0, 0.08)
+
+
+## Server -> owner: you were hit by something at `from`.
+@rpc("any_peer", "call_local", "unreliable")
+func took_damage(from: Vector3, amount: int) -> void:
+	if multiplayer.get_remote_sender_id() != 1:
+		return
+	$HUD/DamageIndicator.add_hit(from, amount, hero.max_health)
+	# Throttle so shotgun pellets / fast rifles don't stack into noise.
+	var now := Time.get_ticks_msec()
+	if now - _last_hurt_sound_ms > 70:
+		_last_hurt_sound_ms = now
+		Sfx.play("hurt", 0.0, 0.08)
 
 
 ## Server told the owner an ability went off: start the cooldown display.

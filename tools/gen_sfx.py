@@ -114,17 +114,22 @@ SOUNDS = {
                      * np.sin(np.linspace(0, np.pi, int(RATE * .22))) ** 2
                      + sweep(2400, 900, 0.22) * np.sin(np.linspace(0, np.pi, int(RATE * .22))) ** 2 * .25,
     # Feedback
-    # Hit: a short, dry "tock" (click + mid knock) that cuts through gunfire.
-    "hit": lambda: mix(highpass(noise(0.02), 3000) * env(int(RATE * .02), .0005, 4) * .8,
-                       sweep(1300, 700, 0.07) * env(int(RATE * .07), .0005, 3)),
-    # Kill: a solid "chunk" in the range every speaker plays, then two quick
-    # notes going down (a finishing sound, not a cheerful one).
-    "kill": lambda: seq((0.0, mix(highpass(lowpass(noise(0.08), 2500), 300) * env(int(RATE * .08), .0005, 3),
-                                  sweep(500, 220, 0.12, "square") * env(int(RATE * .12), .0005, 2.5) * .5)),
-                        (0.05, lowpass(tone(740, 0.14, .002, 2, (1, .6, .4, .3)), 3000) * .6),
-                        (0.13, lowpass(tone(554, 0.32, .002, 2, (1, .6, .4, .3)), 3000) * .6)),
-    "hurt": lambda: mix(lowpass(noise(0.14), 900) * env(int(RATE * .14), .002, 2),
-                        sweep(200, 90, 0.14) * env(int(RATE * .14), .002, 2) * .7),
+    # Hit (you hit someone): a punchy body impact. Fast low "thump" with a
+    # crunchy crack on top. No ringing notes.
+    "hit": lambda: mix(sweep(260, 90, 0.07) * env(int(RATE * .07), .0005, 2.5) * 1.1,
+                       highpass(lowpass(noise(0.045), 4500), 700) * env(int(RATE * .045), .0005, 3) * .9),
+    # Kill: a heavier, longer impact - deeper thump, bigger crunch, a second
+    # hit right after, and a short rumble.
+    "kill": lambda: seq((0.0, mix(sweep(200, 55, 0.22) * env(int(RATE * .22), .0005, 2) * 1.2,
+                                  highpass(lowpass(noise(0.09), 5000), 500) * env(int(RATE * .09), .0005, 2.5))),
+                        (0.07, mix(sweep(150, 50, 0.25) * env(int(RATE * .25), .0005, 2) * .9,
+                                   highpass(lowpass(noise(0.12), 2500), 300) * env(int(RATE * .12), .0005, 2) * .7)),
+                        (0.12, lowpass(noise(0.35), 600) * env(int(RATE * .35), .01, 2) * .6)),
+    # Hurt (you got hit): a sharp sizzling zap plus a dull smack - sounds
+    # different from your own hit sound so you notice it.
+    "hurt": lambda: mix(highpass(noise(0.12), 2500) * env(int(RATE * .12), .0005, 2) * .7,
+                        sweep(1800, 400, 0.1, "saw") * env(int(RATE * .1), .0005, 2.5) * .35,
+                        lowpass(noise(0.1), 400) * env(int(RATE * .1), .0005, 2.5) * .9),
     "death": lambda: mix(sweep(500, 70, 0.6, "saw") * env(int(RATE * .6), .005, 1.5) * .6,
                          lowpass(noise(0.4), 1200) * env(int(RATE * .4), .002, 2) * .5),
     "respawn": lambda: mix(sweep(300, 1000, 0.45) * env(int(RATE * .45), .1, 1),

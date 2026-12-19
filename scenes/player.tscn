@@ -2,6 +2,12 @@
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_script"]
 [ext_resource type="Script" path="res://scripts/reload_ring.gd" id="2_ring"]
+[ext_resource type="Script" path="res://scripts/damage_indicator.gd" id="3_dmg"]
+[ext_resource type="Shader" path="res://shaders/damage_vignette.gdshader" id="4_vig"]
+
+[sub_resource type="ShaderMaterial" id="Mat_vignette"]
+shader = ExtResource("4_vig")
+shader_parameter/strength = 0.0
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.4
@@ -177,6 +183,24 @@ theme_override_font_sizes/font_size = 28
 text = "+"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="DamageIndicator" type="Control" parent="HUD"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("3_dmg")
+
+[node name="Vignette" type="ColorRect" parent="HUD/DamageIndicator"]
+material = SubResource("Mat_vignette")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 
 [node name="ReloadRing" type="Control" parent="HUD"]
 visible = false
