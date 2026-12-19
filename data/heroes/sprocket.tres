@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://scripts/ability_data.gd" id="2"]
 [ext_resource type="Resource" path="res://data/weapons/spark_rifle.tres" id="3"]
 
-[sub_resource type="Resource" id="ability_q"]
+[sub_resource type="Resource" id="ability_shift"]
 script = ExtResource("2")
 display_name = "Blink Dash"
 kind = 0
@@ -40,10 +40,10 @@ display_name = "Sprocket"
 role = "Damage"
 accent_color = Color(1, 0.9, 0.2, 1)
 max_health = 200
-move_speed = 5.4
+move_speed = 6.0
 body_scale = 1.0
 weapon = ExtResource("3")
-ability_q = SubResource("ability_q")
+ability_shift = SubResource("ability_shift")
 ability_e = SubResource("ability_e")
 ability_ult = SubResource("ability_ult")
 ult_cost = 2000.0

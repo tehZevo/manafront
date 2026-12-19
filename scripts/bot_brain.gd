@@ -38,7 +38,7 @@ func think(delta: float) -> Dictionary:
 		_think_in = THINK_INTERVAL
 		_target = _pick_target()
 		_goal = _objective_position()
-	if not _valid(_target):
+	if not is_instance_valid(_target) or not _valid(_target):
 		_target = null
 
 	var intent := {}
@@ -76,7 +76,6 @@ func think(delta: float) -> Dictionary:
 	# World direction -> the player's local input space (x right, y back).
 	var local := player.global_basis.inverse() * move
 	intent.move = Vector2(local.x, local.z).limit_length(1.0)
-	intent.sprint = not in_combat and goal_dist > 12.0
 
 	# Jump if we want to move but aren't getting anywhere.
 	if move.length() > 0.1 and _flat(player.velocity).length() < 0.5 and player.is_on_floor():
@@ -87,8 +86,9 @@ func think(delta: float) -> Dictionary:
 	else:
 		_stuck_time = 0.0
 
-	intent.abilities = [_want(player.hero.ability_q, goal_dist, in_combat),
-		_want(player.hero.ability_e, goal_dist, in_combat)]
+	intent.abilities = []
+	for slot in Player.ABILITY_SLOTS:
+		intent.abilities.append(_want(player.hero.ability(slot), goal_dist, in_combat))
 	intent.ult = player.ult_charge >= 1.0 and _want(player.hero.ability_ult, goal_dist, in_combat)
 	return intent
 

@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://scripts/ability_data.gd" id="2"]
 [ext_resource type="Resource" path="res://data/weapons/thorn_pistol.tres" id="3"]
 
-[sub_resource type="Resource" id="ability_q"]
+[sub_resource type="Resource" id="ability_shift"]
 script = ExtResource("2")
 display_name = "Bloom Pulse"
 kind = 4
@@ -40,10 +40,10 @@ display_name = "Thistle"
 role = "Support"
 accent_color = Color(0.3, 1, 0.45, 1)
 max_health = 175
-move_speed = 5.2
+move_speed = 5.8
 body_scale = 0.9
 weapon = ExtResource("3")
-ability_q = SubResource("ability_q")
-ability_e = SubResource("ability_e")
+ability_shift = SubResource("ability_e")
+ability_e = SubResource("ability_shift")
 ability_ult = SubResource("ability_ult")
 ult_cost = 1500.0

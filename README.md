@@ -34,12 +34,12 @@ Port: UDP 24680.
 | Move | WASD |
 | Look | Mouse |
 | Jump | Space |
-| Sprint | Shift (forward only; cancelled by aiming or firing) |
 | Fire | Left mouse (hold for automatic fire) |
-| Aim down sights | Right mouse (closer camera, zoom, slower movement) |
+| Movement / buff ability | Shift |
+| Ability | E |
+| Alt ability or aim down sights | Right mouse: the hero's alt ability if it has one, otherwise aim down sights (closer camera, zoom, slower movement) |
 | Reload | R (also automatic when empty) |
-| Abilities | Q / E |
-| Ultimate | F (when charged) |
+| Ultimate | Q (when charged) |
 | Swap hero | 1 / 2 / 3 (respawns you at your base) |
 | Release / grab mouse | Esc / click |
 
@@ -51,11 +51,14 @@ Ember (orange) vs Tide (blue). New players join the smaller team. There's no fri
 
 Heroes are data files in `data/heroes/`, weapons are in `data/weapons/`, and ability kinds are listed in `scripts/ability_data.gd`.
 
-| Hero | Role | HP | Weapon | Q | E | F (ultimate) |
-| --- | --- | --- | --- | --- | --- | --- |
-| Sprocket | Damage | 200 | Spark Rifle (automatic) | Blink Dash | Overcharge (faster firing, 4s) | Arc Nova (160 damage to enemies within 9m) |
-| Bulwark | Tank | 350 | Scatter Cannon (shotgun) | Rocket Leap | Fortify (half damage taken, 4s) | Iron Bastion (team takes 35% damage, 5s) |
-| Thistle | Support | 175 | Thorn Pistol | Bloom Pulse (heal 70 nearby) | Tailwind (team speed boost, 4s) | Overgrowth (healing zone, 60 HP/s, 5s) |
+| Hero | Role | HP | Weapon | Shift | E | Right mouse | Q (ultimate) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Sprocket | Damage | 200 | Spark Rifle (automatic) | Blink Dash | Overcharge (faster firing, 4s) | Aim down sights | Arc Nova (160 damage to enemies within 9m) |
+| Bulwark | Tank | 350 | Scatter Cannon (shotgun) | Rocket Leap | Fortify (half damage taken, 4s) | Shockwave (55 damage within 4.5m) | Iron Bastion (team takes 35% damage, 5s) |
+| Thistle | Support | 175 | Thorn Pistol | Tailwind (team speed boost, 4s) | Bloom Pulse (heal 70 nearby) | Aim down sights | Overgrowth (healing zone, 60 HP/s, 5s) |
+
+There's no sprint; base move speeds are about 12% higher instead. To give a hero a right-mouse ability, set
+`ability_alt` in its hero file (that hero then loses aim down sights).
 
 **Ult charge:** 1 point per damage dealt (to heroes, minions, or buildings) or health healed, plus 5 points per
 second. Sprocket needs 2000 points; Bulwark and Thistle need 1500. Charge is kept through death but lost on hero swap.

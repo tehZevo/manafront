@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://scripts/ability_data.gd" id="2"]
 [ext_resource type="Resource" path="res://data/weapons/scatter_cannon.tres" id="3"]
 
-[sub_resource type="Resource" id="ability_q"]
+[sub_resource type="Resource" id="ability_shift"]
 script = ExtResource("2")
 display_name = "Rocket Leap"
 kind = 1
@@ -24,6 +24,16 @@ power = 0.5
 vertical = 0.0
 radius = 0.0
 
+[sub_resource type="Resource" id="ability_alt"]
+script = ExtResource("2")
+display_name = "Shockwave"
+kind = 6
+cooldown = 7.0
+duration = 0.0
+power = 55.0
+vertical = 0.0
+radius = 4.5
+
 [sub_resource type="Resource" id="ability_ult"]
 script = ExtResource("2")
 display_name = "Iron Bastion"
@@ -40,10 +50,11 @@ display_name = "Bulwark"
 role = "Tank"
 accent_color = Color(0.75, 0.4, 1, 1)
 max_health = 350
-move_speed = 4.6
+move_speed = 5.2
 body_scale = 1.25
 weapon = ExtResource("3")
-ability_q = SubResource("ability_q")
+ability_shift = SubResource("ability_shift")
 ability_e = SubResource("ability_e")
+ability_alt = SubResource("ability_alt")
 ability_ult = SubResource("ability_ult")
 ult_cost = 1500.0

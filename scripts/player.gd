@@ -13,7 +13,6 @@ extends CharacterBody3D
 ##   (ServerSync), and does all hit detection and ability effects. Clients only
 ##   *request* shots, reloads, abilities and hero swaps.
 
-const SPRINT_MULT := 1.55
 const ADS_SPEED_MULT := 0.55
 const JUMP_VELOCITY := 5.5
 const GROUND_ACCEL := 14.0
@@ -27,7 +26,6 @@ const HIP_ARM_LENGTH := 3.0
 const ADS_ARM_LENGTH := 1.5
 const HIP_FOV := 70.0
 const ADS_FOV := 50.0
-const SPRINT_FOV := 76.0
 const CAMERA_LERP := 12.0
 
 const RESPAWN_TIME := 5.0
@@ -51,7 +49,6 @@ var sync_tick := 0:
 	set(value):
 		sync_tick = value
 		_on_snapshot()
-var sprinting := false
 
 # Synced from the server.
 var player_name := "":
@@ -107,12 +104,15 @@ var _brain: BotBrain
 var _fire_cooldown := 0.0
 var _hit_marker_time := 0.0
 var _dash_time := 0.0
-var _cooldowns := [0.0, 0.0] # owner-side Q/E cooldowns
+## Ability slots: 0 = Shift, 1 = E, 2 = right mouse (see HeroData.ability).
+const ABILITY_SLOTS := 3
+
+var _cooldowns := [0.0, 0.0, 0.0] # owner-side cooldown display
 
 # Server-side bookkeeping.
 var _last_server_shot_ms := -100000
 var _reload_id := 0
-var _ability_ready_ms := [0, 0]
+var _ability_ready_ms := [0, 0, 0]
 var _damage_mult := 1.0
 var _overcharge_end_ms := 0
 var _fortify_end_ms := 0
@@ -199,7 +199,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	for i in 2:
+	for i in ABILITY_SLOTS:
 		_cooldowns[i] = maxf(_cooldowns[i] - delta, 0.0)
 	if _is_local:
 		_update_hud(delta)
@@ -232,7 +232,6 @@ func _process(_delta: float) -> void:
 # --- Input commands ---------------------------------------------------------
 
 const BUTTON_JUMP := 1
-const BUTTON_SPRINT := 2
 const BUTTON_AIM := 4
 const BUTTON_FIRE := 8
 
@@ -244,12 +243,13 @@ func _human_intent() -> Dictionary:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and DisplayServer.get_name() != "headless":
 		return intent
 	intent.move = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	intent.aim = Input.is_action_pressed("aim")
+	var alt := Input.is_action_pressed("aim")
+	intent.aim = alt and hero.has_ads()
 	intent.fire = Input.is_action_pressed("fire")
-	intent.sprint = Input.is_action_pressed("sprint")
 	intent.jump = Input.is_action_just_pressed("jump")
 	intent.reload = Input.is_action_just_pressed("reload")
-	intent.abilities = [Input.is_action_just_pressed("ability_1"), Input.is_action_just_pressed("ability_2")]
+	intent.abilities = [Input.is_action_just_pressed("ability_shift"),
+		Input.is_action_just_pressed("ability_e"), alt and not hero.has_ads()]
 	intent.ult = Input.is_action_just_pressed("ultimate")
 	return intent
 
@@ -261,8 +261,6 @@ func _make_command(intent: Dictionary) -> Array:
 	var buttons := 0
 	if intent.get("jump", false):
 		buttons |= BUTTON_JUMP
-	if intent.get("sprint", false):
-		buttons |= BUTTON_SPRINT
 	if intent.get("aim", false):
 		buttons |= BUTTON_AIM
 	if intent.get("fire", false):
@@ -280,8 +278,6 @@ func _simulate(cmd: Array, delta: float) -> void:
 	var buttons: int = cmd[5]
 	_move_input = input
 	aiming = buttons & BUTTON_AIM != 0
-	sprinting = (buttons & BUTTON_SPRINT != 0 and input.y < -0.1 and not aiming
-		and buttons & BUTTON_FIRE == 0)
 
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
@@ -291,8 +287,6 @@ func _simulate(cmd: Array, delta: float) -> void:
 	_dash_time -= delta
 	if _dash_time <= 0.0:
 		var speed := hero.move_speed * haste_mult
-		if sprinting:
-			speed *= SPRINT_MULT
 		if aiming:
 			speed *= ADS_SPEED_MULT
 		var target := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized() * speed
@@ -314,9 +308,9 @@ func _do_actions(intent: Dictionary, delta: float) -> void:
 		_try_fire(intent.get("aim_point", _get_aim_point() if _is_local else global_position))
 	if intent.get("reload", false):
 		request_reload.rpc_id(1)
-	var abilities: Array = intent.get("abilities", [false, false])
-	for slot in 2:
-		if abilities[slot] and _cooldowns[slot] <= 0.0:
+	var abilities: Array = intent.get("abilities", [])
+	for slot in mini(abilities.size(), ABILITY_SLOTS):
+		if abilities[slot] and hero.ability(slot) and _cooldowns[slot] <= 0.0:
 			request_ability.rpc_id(1, slot)
 	if intent.get("ult", false) and ult_charge >= 1.0:
 		request_ultimate.rpc_id(1)
@@ -457,7 +451,7 @@ func _get_aim_point() -> Vector3:
 func _update_camera(delta: float) -> void:
 	var t := 1.0 - exp(-CAMERA_LERP * delta)
 	var arm := ADS_ARM_LENGTH if aiming else HIP_ARM_LENGTH
-	var fov := ADS_FOV if aiming else (SPRINT_FOV if sprinting else HIP_FOV)
+	var fov := ADS_FOV if aiming else HIP_FOV
 	spring_arm.spring_length = lerpf(spring_arm.spring_length, arm, t)
 	camera.fov = lerpf(camera.fov, fov, t)
 
@@ -468,11 +462,14 @@ func _update_hud(delta: float) -> void:
 		else "%s  %d / %d" % [weapon.display_name, ammo, weapon.magazine])
 	$HUD/Hero.text = "%s - %s (%s) - Team %s" % [player_name, hero.display_name, hero.role, Teams.team_name(team)]
 	$HUD/Hero.modulate = Teams.color(team)
-	$HUD/Abilities.text = "[Q] %s  %s      [E] %s  %s      [F] %s  %s" % [
-		hero.ability_q.display_name, _cooldown_text(0),
-		hero.ability_e.display_name, _cooldown_text(1),
-		hero.ability_ult.display_name,
-		"READY!" if ult_charge >= 1.0 else "%d%%" % int(ult_charge * 100.0)]
+	var parts: PackedStringArray = []
+	for slot in ABILITY_SLOTS:
+		var a := hero.ability(slot)
+		if a:
+			parts.append("[%s] %s  %s" % [["Shift", "E", "RMB"][slot], a.display_name, _cooldown_text(slot)])
+	parts.append("[Q] %s  %s" % [hero.ability_ult.display_name,
+		"READY!" if ult_charge >= 1.0 else "%d%%" % int(ult_charge * 100.0)])
+	$HUD/Abilities.text = "      ".join(parts)
 	var effects: PackedStringArray = []
 	if fire_rate_mult > 1.0:
 		effects.append("OVERCHARGED")
@@ -517,7 +514,7 @@ func _apply_look() -> void:
 func request_fire(aim_point: Vector3) -> void:
 	if not multiplayer.is_server() or not _from_owner():
 		return
-	if not alive or reloading or ammo <= 0 or sprinting:
+	if not alive or reloading or ammo <= 0:
 		return
 	var now := Time.get_ticks_msec()
 	# 20% slack for network jitter.
@@ -624,7 +621,7 @@ func request_hero(index: int) -> void:
 	if index < 0 or index >= Heroes.LIST.size() or index == hero_index:
 		return
 	hero_index = index
-	_ability_ready_ms = [0, 0]
+	_ability_ready_ms = [0, 0, 0]
 	ult_charge = 0.0
 	if alive:
 		server_respawn()
@@ -632,12 +629,12 @@ func request_hero(index: int) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func request_ability(slot: int) -> void:
-	if not multiplayer.is_server() or not _from_owner() or not alive or slot < 0 or slot > 1:
+	if not multiplayer.is_server() or not _from_owner() or not alive or slot < 0 or slot >= ABILITY_SLOTS:
 		return
+	var ability := hero.ability(slot)
 	var now := Time.get_ticks_msec()
-	if now < _ability_ready_ms[slot]:
+	if ability == null or now < _ability_ready_ms[slot]:
 		return
-	var ability: AbilityData = hero.ability_q if slot == 0 else hero.ability_e
 	_ability_ready_ms[slot] = now + int(ability.cooldown * 1000.0)
 	_use_ability(ability)
 	ability_used.rpc_id(owner_id, slot, ability.cooldown)

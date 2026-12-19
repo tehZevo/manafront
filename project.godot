@@ -30,19 +30,15 @@ jump={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":32)]
 }
-sprint={
-"deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":4194325)]
-}
 reload={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":82)]
 }
-ability_1={
+ability_shift={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":81)]
+"events": [Object(InputEventKey,"physical_keycode":4194325)]
 }
-ability_2={
+ability_e={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":69)]
 }
@@ -60,7 +56,7 @@ hero_3={
 }
 ultimate={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":70)]
+"events": [Object(InputEventKey,"physical_keycode":81)]
 }
 fire={
 "deadzone": 0.2,
