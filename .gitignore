@@ -1,0 +1,3 @@
+# Godot cache + portable engine binary (lives in .godot/bin)
+.godot/
+*.tmp
