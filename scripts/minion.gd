@@ -13,6 +13,7 @@ const ATTACK_RANGE := 8.0
 const AGGRO_RANGE := 11.0
 const ATTACK_INTERVAL := 1.0
 const RETARGET_INTERVAL := 0.25
+const BAR_WIDTH := 0.8
 
 var team := 0:
 	set(value):
@@ -62,17 +63,28 @@ func _apply_look() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Teams.color(team).lightened(0.15)
 	$Body.material_override = mat
-	var bar_mat: StandardMaterial3D = $HealthBar.mesh.material.duplicate()
+	var bar_mat: StandardMaterial3D = $HealthBar/Fill.mesh.material.duplicate()
 	bar_mat.albedo_color = Teams.color(team).lightened(0.3)
-	$HealthBar.material_override = bar_mat
+	$HealthBar/Fill.material_override = bar_mat
 
 
 func _process(_delta: float) -> void:
-	$HealthBar.scale.x = maxf(float(health) / MAX_HEALTH, 0.01)
+	_update_health_bar()
 	if not multiplayer.is_server() and not _snapshots.is_empty():
 		var state := _snapshots.sample(NetClock.render_tick())
 		global_position = state[0]
 		rotation.y = state[1]
+
+
+## Bar faces the camera; the fill shrinks toward the left as health drops.
+func _update_health_bar() -> void:
+	var frac := clampf(float(health) / MAX_HEALTH, 0.0, 1.0)
+	var fill: MeshInstance3D = $HealthBar/Fill
+	fill.scale.x = maxf(frac, 0.001)
+	fill.position.x = -BAR_WIDTH * 0.5 * (1.0 - frac)
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		$HealthBar.global_basis = cam.global_basis
 
 
 func _physics_process(delta: float) -> void:

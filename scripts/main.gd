@@ -77,6 +77,10 @@ func host(dedicated := false) -> void:
 	match_node.start_match(%ModeSelect.selected)
 
 
+func _process(_delta: float) -> void:
+	%Fps.text = "%d FPS" % Engine.get_frames_per_second()
+
+
 func join(address: String) -> void:
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(address, port)

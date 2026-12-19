@@ -106,6 +106,11 @@ SOUNDS = {
     "minion_shot": lambda: sweep(700, 300, 0.07, "square") * env(int(RATE * .07), .001, 2) * .5,
     "tower_shot": lambda: mix(sweep(320, 70, 0.3, "saw") * env(int(RATE * .3), .002, 1.5),
                               boom(0.3, 1500, 100, 50) * .5),
+    # Tower laser hum, 1 s seamless loop: every part repeats a whole number of
+    # times per second so the loop point doesn't click.
+    "laser_loop": lambda: (sweep(110, 110, 1.0, "saw") * .4 + np.sin(2 * np.pi * 220 * t_axis(1.0)) * .3
+                           + np.sin(2 * np.pi * 663 * t_axis(1.0)) * .15)
+                          * (0.75 + 0.25 * np.sin(2 * np.pi * 9 * t_axis(1.0))),
     "reload": lambda: seq((0.0, highpass(noise(0.03), 1500) * env(int(RATE * .03), .001, 3)),
                           (0.25, highpass(noise(0.03), 900) * env(int(RATE * .03), .001, 3)),
                           (0.42, tone(1600, 0.06, .001, 4, (1, .2)) * .6)),

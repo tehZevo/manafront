@@ -21,7 +21,8 @@ const MIX := {
 	"shot_shotgun": -18.0,
 	"whizz": -17.0,
 	"minion_shot": -16.0,
-	"tower_shot": -10.0,
+	"tower_shot": -8.0,
+	"laser_loop": -12.0,
 	"step": -10.0,
 }
 
@@ -42,6 +43,19 @@ static func _load() -> void:
 	for file in ResourceLoader.list_directory(DIR):
 		if file.ends_with(".wav"):
 			_streams[file.get_basename()] = load(DIR + file)
+
+
+## A copy of a sound set to loop forever (for hums). null when headless.
+static func looping(sound: String) -> AudioStreamWAV:
+	if not _loaded:
+		_load()
+	if not _streams.has(sound):
+		return null
+	var s: AudioStreamWAV = _streams[sound].duplicate()
+	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	s.loop_begin = 0
+	s.loop_end = s.data.size() / 2 # 16-bit mono frames
+	return s
 
 
 static func _root() -> Node:

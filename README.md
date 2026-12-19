@@ -81,8 +81,9 @@ with a beep on the last three seconds. You can look around and swap heroes but c
   base. Your flag must be at home to score. Dropped flags return after 10s, or right away if a teammate touches them.
   First to 3 wins, with an 8-minute limit.
 - **Siege:** a long one-lane map (built next to the arena at x = 200). Each team has an outer tower, an inner tower,
-  and a base. They must be destroyed in that order; until then the next one is shielded. Towers and bases shoot the
-  nearest enemy minion, otherwise the nearest enemy hero. Minion waves (6 per team) spawn every 25s, walk the lane, and
+  and a base. They must be destroyed in that order; until then the next one is shielded. Towers and bases lock a continuous
+  laser onto the closest enemy (hero or minion) in range and in sight: 40 / 48 / 65 damage per second for outer
+  tower / inner tower / base. Minion waves (6 per team) spawn every 25s, walk the lane, and
   fight the nearest enemy: minions first, then buildings, then heroes. Kill the enemy wave to push your own minions
   forward. Heroes deal half damage to buildings. Destroying the enemy base wins. At the 15-minute limit, more
   buildings destroyed wins, then more total building health.

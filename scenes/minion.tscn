@@ -21,13 +21,20 @@ size = Vector3(0.3, 0.1, 0.08)
 
 [sub_resource type="StandardMaterial3D" id="Mat_bar"]
 shading_mode = 0
-billboard_mode = 1
-billboard_keep_scale = true
 albedo_color = Color(0.3, 1, 0.3, 1)
 
 [sub_resource type="QuadMesh" id="Mesh_bar"]
 material = SubResource("Mat_bar")
-size = Vector2(0.8, 0.08)
+size = Vector2(0.8, 0.1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_bar_back"]
+shading_mode = 0
+albedo_color = Color(0.08, 0.08, 0.08, 0.85)
+transparency = 1
+
+[sub_resource type="QuadMesh" id="Mesh_bar_back"]
+material = SubResource("Mat_bar_back")
+size = Vector2(0.86, 0.16)
 
 [sub_resource type="SceneReplicationConfig" id="Sync_minion"]
 properties/0/path = NodePath(".:sync_pos")
@@ -63,8 +70,14 @@ mesh = SubResource("Mesh_body")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, -0.32)
 mesh = SubResource("Mesh_eye")
 
-[node name="HealthBar" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.35, 0)
+[node name="HealthBar" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+
+[node name="Back" type="MeshInstance3D" parent="HealthBar"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.01)
+mesh = SubResource("Mesh_bar_back")
+
+[node name="Fill" type="MeshInstance3D" parent="HealthBar"]
 mesh = SubResource("Mesh_bar")
 
 [node name="NavAgent" type="NavigationAgent3D" parent="."]
