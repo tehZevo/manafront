@@ -94,7 +94,8 @@ with a beep on the last three seconds. You can look around and swap heroes but c
   (hero or minion) in range and in sight: 40 / 30 / 65 damage per second. Minion waves (6 per team) spawn every 25s,
   walk the lane, and fight the nearest enemy: minions first, then buildings, then heroes. Kill the enemy wave to push
   your own minions forward. Destroying the enemy base wins. At the 15-minute limit, more buildings destroyed wins,
-  then more total building health.
+  then more total building health. A sidebar on the left shows every building's health bar by team (dimmed =
+  shielded) and the next-wave timer.
 
 ## AI heroes
 

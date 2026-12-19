@@ -280,8 +280,9 @@ func _process(_delta: float) -> void:
 		Mode.CTF:
 			$HUD/Objective.text = "[center]%s      %s[/center]" % [flags[0].status_text(), flags[1].status_text()]
 		Mode.SIEGE:
-			$HUD/Objective.text = "[center]%s      %s      [color=#aaaaaa]next wave %ds[/color][/center]" % [
-				_siege_status(0), _siege_status(1), ceili(wave_in)]
+			$HUD/Objective.text = "" # structures are on the sidebar
+	$HUD/SiegeSidebar.visible = mode == Mode.SIEGE
+	$HUD/SiegeSidebar.match_node = self
 	$HUD/Banner.visible = phase == Phase.ENDED or phase == Phase.PREROUND
 	if phase == Phase.PREROUND:
 		$HUD/Banner.text = ("[center][font_size=76][b]%s[/b][/font_size]\n[font_size=26]%s[/font_size]\n\n"
@@ -290,12 +291,3 @@ func _process(_delta: float) -> void:
 	elif phase == Phase.ENDED:
 		$HUD/Banner.text = "[center]%s[/center]" % ("DRAW" if winner == -1
 			else Teams.bbcode(winner, Teams.team_name(winner).to_upper() + " WINS"))
-
-
-func _siege_status(team: int) -> String:
-	var parts: PackedStringArray = []
-	for st in arena.structures():
-		if st.team == team:
-			parts.append("%s %s" % [st.display_name,
-				"X" if not st.alive else "%d%%" % (st.health * 100 / st.max_health)])
-	return Teams.bbcode(team, Teams.team_name(team) + ": " + "  ".join(parts))
