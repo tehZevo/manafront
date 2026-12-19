@@ -19,7 +19,7 @@ Or point `GODOT=/path/to/godot` at any Godot 4.8 binary.
 ```sh
 ./run.sh editor        # open the editor
 ./run.sh               # menu (Host / Join)
-./run.sh host [mode]   # listen server, you play too (mode: koth | ctf)
+./run.sh host [mode]   # listen server, you play too (mode: koth | ctf | siege)
 ./run.sh join [addr]   # join (default 127.0.0.1)
 ./run.sh server [mode] # headless dedicated server
 ./run.sh duo [mode]    # host + client window, for local multiplayer testing
@@ -39,6 +39,7 @@ Port: UDP 24680.
 | Aim down sights | Right mouse (closer camera, zoom, slower movement) |
 | Reload | R (also automatic when empty) |
 | Abilities | Q / E |
+| Ultimate | F (when charged) |
 | Swap hero | 1 / 2 / 3 (respawns you at your base) |
 | Release / grab mouse | Esc / click |
 
@@ -50,21 +51,30 @@ Ember (orange) vs Tide (blue). New players join the smaller team. There's no fri
 
 Heroes are data files in `data/heroes/`, weapons are in `data/weapons/`, and ability kinds are listed in `scripts/ability_data.gd`.
 
-| Hero | Role | HP | Weapon | Q | E |
-| --- | --- | --- | --- | --- | --- |
-| Sprocket | Damage | 200 | Spark Rifle (automatic) | Blink Dash | Overcharge (faster firing, 4s) |
-| Bulwark | Tank | 350 | Scatter Cannon (shotgun) | Rocket Leap | Fortify (half damage taken, 4s) |
-| Thistle | Support | 175 | Thorn Pistol | Bloom Pulse (heal 70 nearby) | Tailwind (team speed boost, 4s) |
+| Hero | Role | HP | Weapon | Q | E | F (ultimate) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sprocket | Damage | 200 | Spark Rifle (automatic) | Blink Dash | Overcharge (faster firing, 4s) | Arc Nova (160 damage to enemies within 9m) |
+| Bulwark | Tank | 350 | Scatter Cannon (shotgun) | Rocket Leap | Fortify (half damage taken, 4s) | Iron Bastion (team takes 35% damage, 5s) |
+| Thistle | Support | 175 | Thorn Pistol | Bloom Pulse (heal 70 nearby) | Tailwind (team speed boost, 4s) | Overgrowth (healing zone, 60 HP/s, 5s) |
+
+**Ult charge:** 1 point per damage dealt (to heroes, minions, or buildings) or health healed, plus 5 points per
+second. Sprocket needs 2000 points; Bulwark and Thistle need 1500. Charge is kept through death but lost on hero swap.
 
 ## Game modes
 
-Matches alternate between the two modes. The end screen shows for 8 seconds, then the next mode starts.
+Matches rotate KOTH → CTF → Siege. The end screen shows for 8 seconds, then the next mode starts.
 
 - **King of the Hill:** the gold center platform is the point. Stand on it alone to capture it (6s). The owning team
   scores 1 point per second while holding it, but not while it's contested. First to 60 wins, with a 5-minute limit.
 - **Capture the Flag:** each team's flag sits in its corner. Grab the enemy flag and bring it to your own flag's
   base. Your flag must be at home to score. Dropped flags return after 10s, or right away if a teammate touches them.
   First to 3 wins, with an 8-minute limit.
+- **Siege:** a long one-lane map (built next to the arena at x = 200). Each team has an outer tower, an inner tower,
+  and a base. They must be destroyed in that order; until then the next one is shielded. Towers and bases shoot the
+  nearest enemy minion, otherwise the nearest enemy hero. Minion waves (4 per team) spawn every 25s, walk the lane, and
+  fight the nearest enemy: minions first, then buildings, then heroes. Kill the enemy wave to push your own minions
+  forward. Heroes deal half damage to buildings. Destroying the enemy base wins. At the 15-minute limit, more
+  buildings destroyed wins, then more total building health.
 
 ## Networking model
 
@@ -81,5 +91,6 @@ Matches alternate between the two modes. The end screen shows for 8 seconds, the
 - `scripts/match.gd`: match flow, scores, timer, mode rotation
 - `scenes/arena.tscn`: grey-box test map (CSG) with team spawns, KOTH point, and flags
 - `scripts/koth_point.gd`, `scenes/flag.tscn`, `scripts/flag.gd`: objectives
+- `scripts/structure.gd`, `scenes/minion.tscn`, `scripts/minion.gd`: siege towers, bases, and minions
 - `scenes/player.tscn`, `scripts/player.gd`: character, camera, shooting, abilities, HUD
 - `data/`: heroes and weapons (`HeroData`, `WeaponStats`, `AbilityData` resources)

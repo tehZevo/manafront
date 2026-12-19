@@ -24,6 +24,16 @@ power = 0.5
 vertical = 0.0
 radius = 0.0
 
+[sub_resource type="Resource" id="ability_ult"]
+script = ExtResource("2")
+display_name = "Iron Bastion"
+kind = 7
+cooldown = 0.0
+duration = 5.0
+power = 0.35
+vertical = 0.0
+radius = 10.0
+
 [resource]
 script = ExtResource("1")
 display_name = "Bulwark"
@@ -35,3 +45,5 @@ body_scale = 1.25
 weapon = ExtResource("3")
 ability_q = SubResource("ability_q")
 ability_e = SubResource("ability_e")
+ability_ult = SubResource("ability_ult")
+ult_cost = 1500.0

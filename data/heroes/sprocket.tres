@@ -24,6 +24,16 @@ power = 1.6
 vertical = 0.0
 radius = 0.0
 
+[sub_resource type="Resource" id="ability_ult"]
+script = ExtResource("2")
+display_name = "Arc Nova"
+kind = 6
+cooldown = 0.0
+duration = 0
+power = 160.0
+vertical = 0.0
+radius = 9.0
+
 [resource]
 script = ExtResource("1")
 display_name = "Sprocket"
@@ -35,3 +45,5 @@ body_scale = 1.0
 weapon = ExtResource("3")
 ability_q = SubResource("ability_q")
 ability_e = SubResource("ability_e")
+ability_ult = SubResource("ability_ult")
+ult_cost = 2000.0

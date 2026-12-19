@@ -23,6 +23,9 @@ properties/4/replication_mode = 1
 properties/5/path = NodePath(".:winner")
 properties/5/spawn = true
 properties/5/replication_mode = 1
+properties/6/path = NodePath(".:wave_in")
+properties/6/spawn = true
+properties/6/replication_mode = 1
 
 [node name="Main" type="Node"]
 script = ExtResource("1_script")
@@ -34,6 +37,12 @@ script = ExtResource("1_script")
 [node name="PlayerSpawner" type="MultiplayerSpawner" parent="."]
 _spawnable_scenes = PackedStringArray("res://scenes/player.tscn")
 spawn_path = NodePath("../Players")
+
+[node name="Minions" type="Node3D" parent="."]
+
+[node name="MinionSpawner" type="MultiplayerSpawner" parent="."]
+_spawnable_scenes = PackedStringArray("res://scenes/minion.tscn")
+spawn_path = NodePath("../Minions")
 
 [node name="Match" type="Node" parent="."]
 script = ExtResource("3_match")
@@ -144,11 +153,13 @@ placeholder_text = "Server address"
 unique_name_in_owner = true
 layout_mode = 2
 selected = 0
-item_count = 2
+item_count = 3
 popup/item_0/text = "King of the Hill"
 popup/item_0/id = 0
 popup/item_1/text = "Capture the Flag"
 popup/item_1/id = 1
+popup/item_2/text = "Siege"
+popup/item_2/id = 2
 
 [node name="Buttons" type="HBoxContainer" parent="Menu/Center/Panel/Margin/VBox"]
 layout_mode = 2

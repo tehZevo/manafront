@@ -12,3 +12,7 @@ extends Resource
 @export var weapon: WeaponStats
 @export var ability_q: AbilityData
 @export var ability_e: AbilityData
+## Ultimate (F). Charges from damage dealt, healing done and slowly over time.
+@export var ability_ult: AbilityData
+## Charge points needed for the ultimate (1 point per damage or healing).
+@export var ult_cost := 1800.0

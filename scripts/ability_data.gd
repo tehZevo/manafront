@@ -9,6 +9,9 @@ enum Kind {
 	FORTIFY,     ## Take less damage. power = damage multiplier (0.5 = half), duration = seconds.
 	HEAL_PULSE,  ## Heal self and nearby allies. power = health, radius = metres.
 	HASTE_FIELD, ## Speed up self and nearby allies. power = speed multiplier, radius, duration.
+	NOVA,        ## Damage enemies around you (needs line of sight). power = damage, radius.
+	TEAM_FORTIFY,## Fortify self and nearby allies. power = damage multiplier, radius, duration.
+	HEAL_FIELD,  ## Healing zone on the ground. power = health per second, radius, duration.
 }
 
 @export var display_name := "Ability"

@@ -69,7 +69,8 @@ func _add_player(id: int) -> void:
 	var player := PLAYER_SCENE.instantiate()
 	player.name = str(id)
 	player.team = _pick_team()
-	player.position = arena.random_spawn(player.team)
+	player.spawn_position = arena.random_spawn(player.team)
+	player.position = player.spawn_position
 	players.add_child(player, true)
 	print("Peer %d joined" % id)
 

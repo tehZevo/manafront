@@ -2,7 +2,7 @@
 # Helper for running Manafront with the portable Godot in .godot/bin.
 #   ./run.sh editor        open the Godot editor
 #   ./run.sh               run the game (menu)
-#   ./run.sh host [mode]   listen server, you play too (mode: koth or ctf)
+#   ./run.sh host [mode]   listen server, you play too (mode: koth, ctf or siege)
 #   ./run.sh join [addr]   join a server (default 127.0.0.1)
 #   ./run.sh server [mode] headless dedicated server
 #   ./run.sh duo [mode]    host + one client window, for local multiplayer testing

@@ -27,7 +27,11 @@ const CAMERA_LERP := 12.0
 
 const RESPAWN_TIME := 3.0
 const EYE_HEIGHT := 1.55
-const HIT_MASK := 0b11 # world + players
+const HIT_MASK := 0b11 # world + players/minions
+## Heroes do reduced damage to towers and bases; minions do the real pushing.
+const STRUCTURE_DAMAGE_MULT := 0.5
+## Ult charge points gained per second just for being alive.
+const ULT_PASSIVE_PER_SEC := 5.0
 
 # Synced from the owner.
 var sprinting := false
@@ -48,6 +52,8 @@ var alive := true:
 	set = _set_alive
 var fire_rate_mult := 1.0
 var haste_mult := 1.0
+## 0..1; ultimate is ready at 1.
+var ult_charge := 0.0
 var fortified := false:
 	set(value):
 		fortified = value
@@ -57,6 +63,8 @@ var fortified := false:
 
 ## Server only: bumps on every respawn so objectives can tell a "new life".
 var life_id := 0
+## Server only: where this player first spawns (sent to the owner on join).
+var spawn_position := Vector3.ZERO
 
 var aiming := false
 var _fire_cooldown := 0.0
@@ -72,6 +80,11 @@ var _damage_mult := 1.0
 var _overcharge_end_ms := 0
 var _fortify_end_ms := 0
 var _haste_end_ms := 0
+var _heal_field_end_ms := 0
+var _heal_field_pos := Vector3.ZERO
+var _heal_field_power := 0.0
+var _heal_field_radius := 0.0
+var _heal_field_acc := 0.0
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
@@ -111,6 +124,10 @@ func _ready() -> void:
 	_apply_look()
 	if is_local:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if not multiplayer.is_server():
+			# Position is owner-synced, so the server's spawn point doesn't
+			# reach us on its own: ask for it.
+			request_spawn_position.rpc_id(1)
 	print("[peer %d] player %s ready" % [multiplayer.get_unique_id(), name])
 
 
@@ -143,7 +160,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	if multiplayer.is_server():
-		_update_effects()
+		_update_effects(delta)
 	if not is_multiplayer_authority():
 		return
 	for i in 2:
@@ -193,6 +210,8 @@ func _physics_process(delta: float) -> void:
 		for slot in 2:
 			if Input.is_action_just_pressed("ability_%d" % (slot + 1)) and _cooldowns[slot] <= 0.0:
 				request_ability.rpc_id(1, slot)
+		if Input.is_action_just_pressed("ultimate") and ult_charge >= 1.0:
+			request_ultimate.rpc_id(1)
 
 
 func _try_fire() -> void:
@@ -229,9 +248,11 @@ func _update_hud(delta: float) -> void:
 		else "%s  %d / %d" % [weapon.display_name, ammo, weapon.magazine])
 	$HUD/Hero.text = "%s (%s) - Team %s" % [hero.display_name, hero.role, Teams.team_name(team)]
 	$HUD/Hero.modulate = Teams.color(team)
-	$HUD/Abilities.text = "[Q] %s  %s      [E] %s  %s" % [
+	$HUD/Abilities.text = "[Q] %s  %s      [E] %s  %s      [F] %s  %s" % [
 		hero.ability_q.display_name, _cooldown_text(0),
-		hero.ability_e.display_name, _cooldown_text(1)]
+		hero.ability_e.display_name, _cooldown_text(1),
+		hero.ability_ult.display_name,
+		"READY!" if ult_charge >= 1.0 else "%d%%" % int(ult_charge * 100.0)]
 	var effects: PackedStringArray = []
 	if fire_rate_mult > 1.0:
 		effects.append("OVERCHARGED")
@@ -301,10 +322,16 @@ func request_fire(aim_point: Vector3) -> void:
 		if hit:
 			end = hit.position
 			var target = hit.collider
-			if target is Player and target.alive and not is_ally(target):
-				hit_any = true
-				if target.take_damage(weapon.damage, self):
+			if is_enemy_target(target):
+				var damage := weapon.damage
+				if target is Structure:
+					damage = int(damage * STRUCTURE_DAMAGE_MULT)
+				var before: int = target.health
+				if target.take_damage(damage, self):
 					killed_any = true
+				if target.health < before:
+					hit_any = true
+					add_ult_points(before - target.health)
 		ends.append(end)
 
 	if hit_any:
@@ -313,6 +340,27 @@ func request_fire(aim_point: Vector3) -> void:
 	show_shots.rpc(muzzle, ends)
 	if ammo == 0:
 		_start_reload()
+
+
+## Something we can shoot: an alive enemy player, minion or structure.
+func is_enemy_target(target: Object) -> bool:
+	return (target != null and target.has_method("take_damage") and "team" in target
+		and target.team != team and target.alive)
+
+
+## Server: add ult charge from damage dealt or healing done.
+func add_ult_points(points: float) -> void:
+	if alive:
+		ult_charge = minf(ult_charge + points / hero.ult_cost, 1.0)
+
+
+## Server: heal, capped at max. Returns how much was actually healed.
+func heal(amount: int) -> int:
+	if not alive:
+		return 0
+	var healed := mini(amount, hero.max_health - health)
+	health += healed
+	return healed
 
 
 static func _spread(dir: Vector3, degrees: float) -> Vector3:
@@ -327,6 +375,12 @@ static func _spread(dir: Vector3, degrees: float) -> Vector3:
 	var around := randf() * TAU
 	var offset := (side * cos(around) + up * sin(around)) * tan(angle)
 	return (dir + offset).normalized()
+
+
+@rpc("authority", "reliable")
+func request_spawn_position() -> void:
+	if multiplayer.is_server():
+		teleport.rpc_id(get_multiplayer_authority(), spawn_position)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -357,6 +411,7 @@ func request_hero(index: int) -> void:
 		return
 	hero_index = index
 	_ability_ready_ms = [0, 0]
+	ult_charge = 0.0
 	if alive:
 		server_respawn()
 
@@ -370,7 +425,22 @@ func request_ability(slot: int) -> void:
 		return
 	var ability: AbilityData = hero.ability_q if slot == 0 else hero.ability_e
 	_ability_ready_ms[slot] = now + int(ability.cooldown * 1000.0)
-	var end_ms := now + int(ability.duration * 1000.0)
+	_use_ability(ability)
+	ability_used.rpc_id(get_multiplayer_authority(), slot, ability.cooldown)
+
+
+@rpc("authority", "call_local", "reliable")
+func request_ultimate() -> void:
+	if not multiplayer.is_server() or not alive or ult_charge < 1.0:
+		return
+	ult_charge = 0.0
+	_use_ability(hero.ability_ult)
+	print("%s used %s" % [name, hero.ability_ult.display_name])
+
+
+## Server: apply an ability's effect (movement kinds are applied owner-side).
+func _use_ability(ability: AbilityData) -> void:
+	var end_ms := Time.get_ticks_msec() + int(ability.duration * 1000.0)
 	match ability.kind:
 		AbilityData.Kind.OVERCHARGE:
 			fire_rate_mult = ability.power
@@ -381,13 +451,37 @@ func request_ability(slot: int) -> void:
 			_fortify_end_ms = end_ms
 		AbilityData.Kind.HEAL_PULSE:
 			for p in _allies_near(ability.radius):
-				p.health = mini(p.health + int(ability.power), p.hero.max_health)
+				add_ult_points(p.heal(int(ability.power)))
 		AbilityData.Kind.HASTE_FIELD:
 			for p in _allies_near(ability.radius):
 				p.haste_mult = ability.power
 				p._haste_end_ms = end_ms
-	ability_used.rpc_id(get_multiplayer_authority(), slot, ability.cooldown)
-	ability_fx.rpc(ability.kind, global_position, ability.radius)
+		AbilityData.Kind.NOVA:
+			var center := global_position + Vector3.UP
+			var targets := get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("minions")
+			for t in targets:
+				if is_enemy_target(t) and t.global_position.distance_to(global_position) <= ability.radius \
+						and _clear_line(center, t.global_position + Vector3.UP):
+					t.take_damage(int(ability.power), self)
+		AbilityData.Kind.TEAM_FORTIFY:
+			for p in _allies_near(ability.radius):
+				p._damage_mult = ability.power
+				p.fortified = true
+				p._fortify_end_ms = end_ms
+		AbilityData.Kind.HEAL_FIELD:
+			_heal_field_end_ms = end_ms
+			_heal_field_pos = global_position
+			_heal_field_power = ability.power
+			_heal_field_radius = ability.radius
+			_heal_field_acc = 0.0
+	if ability.radius > 0.0:
+		ability_fx.rpc(ability.kind, global_position, ability.radius, maxf(ability.duration, 0.35))
+
+
+## True if no world geometry is between the two points.
+func _clear_line(from: Vector3, to: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 ## Alive teammates within `radius`, including self.
@@ -399,8 +493,18 @@ func _allies_near(radius: float) -> Array[Player]:
 	return result
 
 
-func _update_effects() -> void:
+func _update_effects(delta: float) -> void:
 	var now := Time.get_ticks_msec()
+	add_ult_points(ULT_PASSIVE_PER_SEC * delta)
+	if now < _heal_field_end_ms:
+		_heal_field_acc += _heal_field_power * delta
+		if _heal_field_acc >= 1.0:
+			var amount := int(_heal_field_acc)
+			_heal_field_acc -= amount
+			for p in get_tree().get_nodes_in_group("players"):
+				if p.alive and (p == self or is_ally(p)) \
+						and p.global_position.distance_to(_heal_field_pos) <= _heal_field_radius:
+					p.heal(amount)
 	if fire_rate_mult != 1.0 and now >= _overcharge_end_ms:
 		fire_rate_mult = 1.0
 	if fortified and now >= _fortify_end_ms:
@@ -418,7 +522,7 @@ func _clear_effects() -> void:
 
 
 ## Returns true if this damage eliminated the player.
-func take_damage(amount: int, attacker: Player) -> bool:
+func take_damage(amount: int, attacker: Node) -> bool:
 	if not multiplayer.is_server() or not alive:
 		return false
 	health = maxi(health - int(round(amount * _damage_mult)), 0)
@@ -428,7 +532,7 @@ func take_damage(amount: int, attacker: Player) -> bool:
 	return false
 
 
-func _die(attacker: Player) -> void:
+func _die(attacker: Node) -> void:
 	alive = false
 	reloading = false
 	_reload_id += 1
@@ -514,12 +618,19 @@ func show_shots(from: Vector3, ends: PackedVector3Array) -> void:
 
 
 @rpc("any_peer", "call_local", "unreliable")
-func ability_fx(kind: int, pos: Vector3, radius: float) -> void:
+func ability_fx(kind: int, pos: Vector3, radius: float, lifetime: float) -> void:
 	if multiplayer.get_remote_sender_id() != 1 or DisplayServer.get_name() == "headless":
 		return
-	if radius <= 0.0:
-		return
-	var color := Color(0.3, 1, 0.45, 0.35) if kind == AbilityData.Kind.HEAL_PULSE else Color(0.4, 0.9, 1, 0.35)
+	var color := Color(0.4, 0.9, 1, 0.35)
+	match kind:
+		AbilityData.Kind.HEAL_PULSE, AbilityData.Kind.HEAL_FIELD:
+			color = Color(0.3, 1, 0.45, 0.35)
+		AbilityData.Kind.NOVA:
+			color = Color(1, 0.6, 0.2, 0.45)
+			lifetime = 0.35
+		AbilityData.Kind.TEAM_FORTIFY:
+			color = Color(0.75, 0.5, 1, 0.35)
+			lifetime = 0.5
 	var ring := CylinderMesh.new()
 	ring.top_radius = radius
 	ring.bottom_radius = radius
@@ -529,7 +640,7 @@ func ability_fx(kind: int, pos: Vector3, radius: float) -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = color
 	ring.material = mat
-	_spawn_fx(ring, pos + Vector3.UP * 0.1, 0.35)
+	_spawn_fx(ring, pos + Vector3.UP * 0.1, lifetime)
 
 
 func _spawn_fx(mesh: Mesh, pos: Vector3, lifetime: float) -> void:
