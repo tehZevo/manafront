@@ -117,11 +117,12 @@ SOUNDS = {
     # Hit: a short, dry "tock" (click + mid knock) that cuts through gunfire.
     "hit": lambda: mix(highpass(noise(0.02), 3000) * env(int(RATE * .02), .0005, 4) * .8,
                        sweep(1300, 700, 0.07) * env(int(RATE * .07), .0005, 3)),
-    # Kill: heavy low thud with a dull metallic clank on top, no bright notes.
-    "kill": lambda: mix(sweep(160, 45, 0.35) * env(int(RATE * .35), .001, 2.5) * 1.2,
-                        lowpass(noise(0.12), 1800) * env(int(RATE * .12), .001, 3) * .7,
-                        tone(370, 0.3, .001, 3, (1, .5, .35, .2)) * .35,
-                        tone(523, 0.25, .001, 3.5, (1, .3)) * .25),
+    # Kill: a solid "chunk" in the range every speaker plays, then two quick
+    # notes going down (a finishing sound, not a cheerful one).
+    "kill": lambda: seq((0.0, mix(highpass(lowpass(noise(0.08), 2500), 300) * env(int(RATE * .08), .0005, 3),
+                                  sweep(500, 220, 0.12, "square") * env(int(RATE * .12), .0005, 2.5) * .5)),
+                        (0.05, lowpass(tone(740, 0.14, .002, 2, (1, .6, .4, .3)), 3000) * .6),
+                        (0.13, lowpass(tone(554, 0.32, .002, 2, (1, .6, .4, .3)), 3000) * .6)),
     "hurt": lambda: mix(lowpass(noise(0.14), 900) * env(int(RATE * .14), .002, 2),
                         sweep(200, 90, 0.14) * env(int(RATE * .14), .002, 2) * .7),
     "death": lambda: mix(sweep(500, 70, 0.6, "saw") * env(int(RATE * .6), .005, 1.5) * .6,

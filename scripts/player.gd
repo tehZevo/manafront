@@ -608,7 +608,8 @@ func request_fire(aim_point: Vector3) -> void:
 				if target is Structure:
 					damage = int(damage * STRUCTURE_DAMAGE_MULT)
 				var before: int = target.health
-				if target.take_damage(damage, self):
+				# Kill sound is for heroes only (minions would spam it).
+				if target.take_damage(damage, self) and target is Player:
 					killed_any = true
 				if target.health < before:
 					hit_any = true
@@ -742,10 +743,16 @@ func _use_ability(ability: AbilityData) -> void:
 		AbilityData.Kind.NOVA:
 			var center := global_position + Vector3.UP
 			var targets := get_tree().get_nodes_in_group("players") + get_tree().get_nodes_in_group("minions")
+			var hit_any := false
+			var killed_any := false
 			for t in targets:
 				if is_enemy_target(t) and t.global_position.distance_to(global_position) <= ability.radius \
 						and _clear_line(center, t.global_position + Vector3.UP):
-					t.take_damage(int(ability.power), self)
+					hit_any = true
+					if t.take_damage(int(ability.power), self) and t is Player:
+						killed_any = true
+			if hit_any:
+				confirm_hit.rpc_id(owner_id, killed_any)
 		AbilityData.Kind.TEAM_FORTIFY:
 			for p in _allies_near(ability.radius):
 				p._damage_mult = ability.power
