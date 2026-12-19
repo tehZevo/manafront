@@ -6,7 +6,11 @@ extends Node3D
 ## owns it, undoes the enemy's progress). Both teams on it = contested: nothing
 ## moves and the owner doesn't score. The owner scores while it holds the point.
 
-const CAPTURE_TIME := 6.0
+## Seconds for one player to capture. Each extra teammate on the point adds
+## CAPTURE_BONUS_PER_PLAYER speed, up to MAX_CAPTURE_MULT.
+const CAPTURE_TIME := 8.0
+const CAPTURE_BONUS_PER_PLAYER := 0.25
+const MAX_CAPTURE_MULT := 2.0
 ## Half the zone's width/depth in metres.
 @export var half_size := Vector2(4.2, 4.2)
 
@@ -44,7 +48,8 @@ func tick(delta: float, players: Array) -> int:
 	elif counts[1] > 0 and counts[0] == 0:
 		present = 1
 
-	var step := delta / CAPTURE_TIME
+	var crowd: int = counts[present] if present != -1 else 1
+	var step := delta / CAPTURE_TIME * minf(1.0 + CAPTURE_BONUS_PER_PLAYER * (crowd - 1), MAX_CAPTURE_MULT)
 	if contested:
 		pass
 	elif present == -1:

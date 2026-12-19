@@ -172,18 +172,11 @@ popup/item_1/id = 1
 popup/item_2/text = "Siege"
 popup/item_2/id = 2
 
-[node name="BotsRow" type="HBoxContainer" parent="Menu/Center/Panel/Margin/VBox"]
-layout_mode = 2
-
-[node name="BotsLabel" type="Label" parent="Menu/Center/Panel/Margin/VBox/BotsRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "AI heroes (when hosting)"
-
-[node name="BotCount" type="SpinBox" parent="Menu/Center/Panel/Margin/VBox/BotsRow"]
+[node name="FillBots" type="CheckBox" parent="Menu/Center/Panel/Margin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-max_value = 11.0
+button_pressed = true
+text = "Fill empty slots with AI heroes (6v6)"
 
 [node name="Buttons" type="HBoxContainer" parent="Menu/Center/Panel/Margin/VBox"]
 layout_mode = 2

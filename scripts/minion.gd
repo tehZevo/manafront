@@ -4,7 +4,7 @@ extends CharacterBody3D
 ##
 ## Walks the navmesh toward the enemy base. Attacks the nearest enemy in
 ## aggro range: other minions first, then vulnerable structures, then heroes.
-## Clients don't simulate; they glide toward the synced sync_pos/sync_yaw.
+## Clients don't simulate; they interpolate between server snapshots.
 
 const MAX_HEALTH := 150
 const SPEED := 3.5
@@ -13,7 +13,6 @@ const ATTACK_RANGE := 8.0
 const AGGRO_RANGE := 11.0
 const ATTACK_INTERVAL := 1.0
 const RETARGET_INTERVAL := 0.25
-const NET_SMOOTHING := 15.0
 
 var team := 0:
 	set(value):
@@ -23,6 +22,15 @@ var health := MAX_HEALTH
 var alive := true
 var sync_pos := Vector3.ZERO
 var sync_yaw := 0.0
+## Last in the sync config: its setter records the snapshot.
+var sync_tick := 0:
+	set(value):
+		sync_tick = value
+		if is_inside_tree() and not multiplayer.is_server():
+			NetClock.observe(value)
+			_snapshots.push(value, sync_pos, sync_yaw, 0.0)
+
+var _snapshots := SnapshotBuffer.new()
 
 ## Server only: where to walk (the enemy base).
 var goal := Vector3.ZERO
@@ -55,12 +63,12 @@ func _apply_look() -> void:
 	$HealthBar.material_override = bar_mat
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	$HealthBar.scale.x = maxf(float(health) / MAX_HEALTH, 0.01)
-	if not multiplayer.is_server():
-		var t := 1.0 - exp(-NET_SMOOTHING * delta)
-		global_position = global_position.lerp(sync_pos, t)
-		rotation.y = lerp_angle(rotation.y, sync_yaw, t)
+	if not multiplayer.is_server() and not _snapshots.is_empty():
+		var state := _snapshots.sample(NetClock.render_tick())
+		global_position = state[0]
+		rotation.y = state[1]
 
 
 func _physics_process(delta: float) -> void:
@@ -69,6 +77,7 @@ func _physics_process(delta: float) -> void:
 	_server_step(delta)
 	sync_pos = global_position
 	sync_yaw = rotation.y
+	sync_tick = Engine.get_physics_frames()
 
 
 func _server_step(delta: float) -> void:

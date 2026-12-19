@@ -2,9 +2,14 @@ class_name Player
 extends CharacterBody3D
 ## Third-person hero character.
 ##
-## Networking split:
-## - The owning peer moves the character (position/rotation sync via OwnerSync).
-## - The server owns team, hero, health, ammo, status effects and alive
+## Networking (server-authoritative):
+## - The server simulates every player's movement. The owning client sends its
+##   inputs (submit_inputs) and predicts its own movement locally; when a server
+##   snapshot disagrees with what it predicted, it snaps to the server state and
+##   replays the inputs the server hasn't processed yet (_reconcile).
+## - Other clients render remote players from a buffer of server snapshots,
+##   slightly in the past, blending between them (SnapshotBuffer + NetClock).
+## - The server also owns team, hero, health, ammo, effects and alive
 ##   (ServerSync), and does all hit detection and ability effects. Clients only
 ##   *request* shots, reloads, abilities and hero swaps.
 
@@ -25,25 +30,28 @@ const ADS_FOV := 50.0
 const SPRINT_FOV := 76.0
 const CAMERA_LERP := 12.0
 
-const RESPAWN_TIME := 3.0
+const RESPAWN_TIME := 5.0
 const EYE_HEIGHT := 1.55
 const HIT_MASK := 0b11 # world + players/minions
 ## Heroes do reduced damage to towers and bases; minions do the real pushing.
 const STRUCTURE_DAMAGE_MULT := 0.5
 ## Ult charge points gained per second just for being alive.
 const ULT_PASSIVE_PER_SEC := 5.0
-## How fast remote players catch up to their synced position (higher = snappier).
-const NET_SMOOTHING := 18.0
 
-# Synced from the owner (or the server, for bots). Remote peers smooth
-# toward these instead of snapping, see _smooth_remote().
-var sprinting := false
-var sync_pos := Vector3.ZERO:
-	set(value):
-		sync_pos = value
-		_net_received = true
+# Motion snapshot, written by the server every tick (MotionSync). sync_tick
+# is last in the sync config, so its setter sees the rest already updated.
+var sync_pos := Vector3.ZERO
+var sync_vel := Vector3.ZERO
 var sync_yaw := 0.0
 var sync_pitch := 0.0
+var sync_dash := 0.0
+## Last input sequence number the server processed for this player.
+var sync_ack := 0
+var sync_tick := 0:
+	set(value):
+		sync_tick = value
+		_on_snapshot()
+var sprinting := false
 
 # Synced from the server.
 var player_name := "":
@@ -76,15 +84,25 @@ var fortified := false:
 
 ## Server-controlled AI player (node name starts with "Bot").
 var is_bot := false
+## Peer that controls this player (1 = the server, for bots).
+var owner_id := 1
 ## Server only: bumps on every respawn so objectives can tell a "new life".
 var life_id := 0
-## Server only: where this player first spawns (sent to the owner on join).
-var spawn_position := Vector3.ZERO
 
 var aiming := false
 var _is_local := false # the human playing on this machine
-var _net_received := false
 var _move_input := Vector2.ZERO
+var _snapshots := SnapshotBuffer.new()
+
+# Owning client: prediction history, [input command, predicted position].
+var _input_seq := 0
+var _history: Array = []
+var _new_snapshot := false
+
+# Server: queued input commands from the owning client.
+var _input_queue: Array = []
+var _last_queued_seq := 0
+var _last_processed_seq := 0
 var _brain: BotBrain
 var _fire_cooldown := 0.0
 var _hit_marker_time := 0.0
@@ -125,10 +143,10 @@ var weapon: WeaponStats:
 
 
 func _enter_tree() -> void:
-	# Node name is the owning peer id, or "Bot<n>" for server-run bots.
+	# Node name is the owning peer id, or "Bot<n>" for server-run bots. The
+	# server is the multiplayer authority for everything either way.
 	is_bot = str(name).begins_with("Bot")
-	set_multiplayer_authority(1 if is_bot else str(name).to_int())
-	$ServerSync.set_multiplayer_authority(1)
+	owner_id = 1 if is_bot else str(name).to_int()
 
 
 func _ready() -> void:
@@ -137,7 +155,10 @@ func _ready() -> void:
 		health = hero.max_health
 		ammo = weapon.magazine
 	spring_arm.add_excluded_object(get_rid())
-	_is_local = is_multiplayer_authority() and not is_bot
+	_is_local = owner_id == multiplayer.get_unique_id() and not is_bot
+	if not multiplayer.is_server():
+		global_position = sync_pos
+		rotation.y = sync_yaw
 	camera.current = _is_local
 	hud.visible = _is_local
 	$NameTag.visible = not _is_local
@@ -147,10 +168,6 @@ func _ready() -> void:
 		_brain = BotBrain.new(self)
 	if _is_local:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		if not multiplayer.is_server():
-			# Position is owner-synced, so the server's spawn point doesn't
-			# reach us on its own: ask for it.
-			request_spawn_position.rpc_id(1)
 	print("[peer %d] player %s ready" % [multiplayer.get_unique_id(), name])
 
 
@@ -182,27 +199,49 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if multiplayer.is_server():
-		_update_effects(delta)
-	if not is_multiplayer_authority():
-		_smooth_remote(delta)
-		return
 	for i in 2:
 		_cooldowns[i] = maxf(_cooldowns[i] - delta, 0.0)
 	if _is_local:
 		_update_hud(delta)
-	if alive:
-		var intent := _brain.think(delta) if is_bot else _human_intent()
-		_apply_intent(intent, delta)
-	sync_pos = global_position
-	sync_yaw = rotation.y
-	sync_pitch = camera_pivot.rotation.x
+	if multiplayer.is_server():
+		_update_effects(delta)
+		if is_bot or _is_local:
+			# Bots and the host's own player: simulate directly.
+			if alive:
+				var intent := _brain.think(delta) if is_bot else _human_intent()
+				_simulate(_make_command(intent), delta)
+				_do_actions(intent, delta)
+		else:
+			_process_input_queue(delta)
+		_publish_snapshot()
+	elif _is_local:
+		_predict(delta)
+
+
+func _process(_delta: float) -> void:
+	# Other peers' players on a client: show them slightly in the past,
+	# blended between server snapshots.
+	if multiplayer.is_server() or _is_local or _snapshots.is_empty():
+		return
+	var state := _snapshots.sample(NetClock.render_tick())
+	global_position = state[0]
+	rotation.y = state[1]
+	camera_pivot.rotation.x = state[2]
+
+
+# --- Input commands ---------------------------------------------------------
+
+const BUTTON_JUMP := 1
+const BUTTON_SPRINT := 2
+const BUTTON_AIM := 4
+const BUTTON_FIRE := 8
 
 
 ## What a human wants to do this frame, read from the keyboard and mouse.
 func _human_intent() -> Dictionary:
 	var intent := {}
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	# (Headless can't capture the mouse; let scripted test clients still move.)
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and DisplayServer.get_name() != "headless":
 		return intent
 	intent.move = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	intent.aim = Input.is_action_pressed("aim")
@@ -215,19 +254,38 @@ func _human_intent() -> Dictionary:
 	return intent
 
 
-## Move, shoot and use abilities from an intent dictionary (human or bot).
-## Keys (all optional): move: Vector2, aim, fire, sprint, jump, reload: bool,
-## aim_point: Vector3, abilities: [bool, bool], ult: bool.
-func _apply_intent(intent: Dictionary, delta: float) -> void:
-	var input: Vector2 = intent.get("move", Vector2.ZERO)
+## Pack the movement part of an intent into a command:
+## [seq, move_x, move_y, yaw, pitch, buttons].
+func _make_command(intent: Dictionary) -> Array:
+	var move: Vector2 = intent.get("move", Vector2.ZERO)
+	var buttons := 0
+	if intent.get("jump", false):
+		buttons |= BUTTON_JUMP
+	if intent.get("sprint", false):
+		buttons |= BUTTON_SPRINT
+	if intent.get("aim", false):
+		buttons |= BUTTON_AIM
+	if intent.get("fire", false):
+		buttons |= BUTTON_FIRE
+	_input_seq += 1
+	return [_input_seq, move.x, move.y, rotation.y, camera_pivot.rotation.x, buttons]
+
+
+## Run one tick of movement from a command. Same code on server and client,
+## so the client's prediction matches what the server will do.
+func _simulate(cmd: Array, delta: float) -> void:
+	rotation.y = cmd[3]
+	camera_pivot.rotation.x = cmd[4]
+	var input := Vector2(cmd[1], cmd[2]).limit_length(1.0)
+	var buttons: int = cmd[5]
 	_move_input = input
-	aiming = intent.get("aim", false)
-	var firing: bool = intent.get("fire", false)
-	sprinting = intent.get("sprint", false) and input.y < -0.1 and not aiming and not firing
+	aiming = buttons & BUTTON_AIM != 0
+	sprinting = (buttons & BUTTON_SPRINT != 0 and input.y < -0.1 and not aiming
+		and buttons & BUTTON_FIRE == 0)
 
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
-	elif intent.get("jump", false):
+	elif buttons & BUTTON_JUMP:
 		velocity.y = JUMP_VELOCITY
 
 	_dash_time -= delta
@@ -246,11 +304,13 @@ func _apply_intent(intent: Dictionary, delta: float) -> void:
 			velocity.z = lerpf(velocity.z, target.z, t)
 	move_and_slide()
 
+
+## Shooting, reloading and abilities from an intent (requests to the server).
+func _do_actions(intent: Dictionary, delta: float) -> void:
 	if _is_local:
 		_update_camera(delta)
-
 	_fire_cooldown -= delta
-	if firing:
+	if intent.get("fire", false):
 		_try_fire(intent.get("aim_point", _get_aim_point() if _is_local else global_position))
 	if intent.get("reload", false):
 		request_reload.rpc_id(1)
@@ -262,18 +322,116 @@ func _apply_intent(intent: Dictionary, delta: float) -> void:
 		request_ultimate.rpc_id(1)
 
 
-## Other peers' players: glide toward the latest synced state. Big jumps
-## (respawns, teleports) snap.
-func _smooth_remote(delta: float) -> void:
-	if not _net_received:
+# --- Client prediction ------------------------------------------------------
+
+const MAX_HISTORY := 120
+## Prediction error (metres) that triggers a correction.
+const RECONCILE_THRESHOLD := 0.1
+## How many recent commands each input packet repeats (covers packet loss).
+const INPUT_REDUNDANCY := 3
+
+
+func _predict(delta: float) -> void:
+	if _new_snapshot:
+		_reconcile()
+	var intent := _human_intent() if alive else {}
+	var cmd := _make_command(intent)
+	if alive:
+		_simulate(cmd, delta)
+	_history.append([cmd, global_position])
+	if _history.size() > MAX_HISTORY:
+		_history.pop_front()
+	var packet: Array = []
+	for i in range(maxi(_history.size() - INPUT_REDUNDANCY, 0), _history.size()):
+		packet.append(_history[i][0])
+	submit_inputs.rpc_id(1, packet)
+	if alive:
+		_do_actions(intent, delta)
+
+
+## A server snapshot arrived for our own player: check our prediction for the
+## input it acknowledges, and if we're off, rewind to the server's state and
+## replay the inputs it hasn't seen yet.
+func _reconcile() -> void:
+	_new_snapshot = false
+	while not _history.is_empty() and _history[0][0][0] < sync_ack:
+		_history.pop_front()
+	var predicted: Vector3 = sync_pos
+	if not _history.is_empty() and _history[0][0][0] == sync_ack:
+		predicted = _history.pop_front()[1]
+	elif sync_ack > 0 and not _history.is_empty():
+		return # no record of that input (old snapshot); wait for the next
+	if predicted.distance_to(sync_pos) <= RECONCILE_THRESHOLD:
 		return
-	if global_position.distance_to(sync_pos) > 4.0:
-		global_position = sync_pos
-	else:
-		global_position = global_position.lerp(sync_pos, 1.0 - exp(-NET_SMOOTHING * delta))
-	var t := 1.0 - exp(-NET_SMOOTHING * delta)
-	rotation.y = lerp_angle(rotation.y, sync_yaw, t)
-	camera_pivot.rotation.x = lerpf(camera_pivot.rotation.x, sync_pitch, t)
+	var yaw := rotation.y
+	var pitch := camera_pivot.rotation.x
+	global_position = sync_pos
+	velocity = sync_vel
+	_dash_time = sync_dash
+	var delta := 1.0 / Engine.physics_ticks_per_second
+	for entry in _history:
+		if alive:
+			_simulate(entry[0], delta)
+		entry[1] = global_position
+	rotation.y = yaw
+	camera_pivot.rotation.x = pitch
+
+
+func _on_snapshot() -> void:
+	if not is_inside_tree() or multiplayer.is_server():
+		return
+	NetClock.observe(sync_tick)
+	_snapshots.push(sync_tick, sync_pos, sync_yaw, sync_pitch)
+	_new_snapshot = true
+
+
+# --- Server side of movement ------------------------------------------------
+
+const MAX_QUEUED_INPUTS := 30
+## Max queued commands simulated per tick (lets a client catch up after jitter).
+const MAX_INPUTS_PER_TICK := 4
+
+
+@rpc("any_peer", "unreliable_ordered")
+func submit_inputs(commands: Array) -> void:
+	if not multiplayer.is_server() or not _from_owner():
+		return
+	for cmd in commands:
+		if not (cmd is Array and cmd.size() == 6) or int(cmd[0]) <= _last_queued_seq:
+			continue
+		var clean := [int(cmd[0]), clampf(cmd[1], -1, 1), clampf(cmd[2], -1, 1),
+			float(cmd[3]), clampf(cmd[4], -PITCH_LIMIT, PITCH_LIMIT), int(cmd[5])]
+		_input_queue.append(clean)
+		_last_queued_seq = clean[0]
+	while _input_queue.size() > MAX_QUEUED_INPUTS:
+		_input_queue.pop_front()
+
+
+func _process_input_queue(delta: float) -> void:
+	var count := 0
+	while not _input_queue.is_empty() and count < MAX_INPUTS_PER_TICK:
+		var cmd: Array = _input_queue.pop_front()
+		if alive:
+			_simulate(cmd, delta)
+		_last_processed_seq = cmd[0]
+		count += 1
+
+
+func _publish_snapshot() -> void:
+	sync_pos = global_position
+	sync_vel = velocity
+	sync_yaw = rotation.y
+	sync_pitch = camera_pivot.rotation.x
+	sync_dash = _dash_time
+	sync_ack = _last_processed_seq
+	sync_tick = Engine.get_physics_frames()
+
+
+## True if the current RPC came from this player's controller (or the server
+## calling locally, which covers the host's player and bots).
+func _from_owner() -> bool:
+	var sender := multiplayer.get_remote_sender_id()
+	return sender == owner_id or (sender == 0 and multiplayer.is_server())
 
 
 func _try_fire(aim_point: Vector3) -> void:
@@ -355,9 +513,9 @@ func _apply_look() -> void:
 
 # --- Server-side gameplay ---------------------------------------------------
 
-@rpc("authority", "call_local", "reliable")
+@rpc("any_peer", "call_local", "reliable")
 func request_fire(aim_point: Vector3) -> void:
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() or not _from_owner():
 		return
 	if not alive or reloading or ammo <= 0 or sprinting:
 		return
@@ -397,7 +555,7 @@ func request_fire(aim_point: Vector3) -> void:
 		ends.append(end)
 
 	if hit_any:
-		confirm_hit.rpc_id(get_multiplayer_authority(), killed_any)
+		confirm_hit.rpc_id(owner_id, killed_any)
 	var muzzle := gun.global_position - gun.global_basis.z * 0.3
 	show_shots.rpc(muzzle, ends)
 	if ammo == 0:
@@ -439,15 +597,9 @@ static func _spread(dir: Vector3, degrees: float) -> Vector3:
 	return (dir + offset).normalized()
 
 
-@rpc("authority", "reliable")
-func request_spawn_position() -> void:
-	if multiplayer.is_server():
-		teleport.rpc_id(get_multiplayer_authority(), spawn_position)
-
-
-@rpc("authority", "call_local", "reliable")
+@rpc("any_peer", "call_local", "reliable")
 func request_reload() -> void:
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() or not _from_owner():
 		return
 	if reloading or not alive or ammo == weapon.magazine:
 		return
@@ -465,9 +617,9 @@ func _start_reload() -> void:
 	reloading = false
 
 
-@rpc("authority", "call_local", "reliable")
+@rpc("any_peer", "call_local", "reliable")
 func request_hero(index: int) -> void:
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() or not _from_owner():
 		return
 	if index < 0 or index >= Heroes.LIST.size() or index == hero_index:
 		return
@@ -478,9 +630,9 @@ func request_hero(index: int) -> void:
 		server_respawn()
 
 
-@rpc("authority", "call_local", "reliable")
+@rpc("any_peer", "call_local", "reliable")
 func request_ability(slot: int) -> void:
-	if not multiplayer.is_server() or not alive or slot < 0 or slot > 1:
+	if not multiplayer.is_server() or not _from_owner() or not alive or slot < 0 or slot > 1:
 		return
 	var now := Time.get_ticks_msec()
 	if now < _ability_ready_ms[slot]:
@@ -488,22 +640,30 @@ func request_ability(slot: int) -> void:
 	var ability: AbilityData = hero.ability_q if slot == 0 else hero.ability_e
 	_ability_ready_ms[slot] = now + int(ability.cooldown * 1000.0)
 	_use_ability(ability)
-	ability_used.rpc_id(get_multiplayer_authority(), slot, ability.cooldown)
+	ability_used.rpc_id(owner_id, slot, ability.cooldown)
 
 
-@rpc("authority", "call_local", "reliable")
+@rpc("any_peer", "call_local", "reliable")
 func request_ultimate() -> void:
-	if not multiplayer.is_server() or not alive or ult_charge < 1.0:
+	if not multiplayer.is_server() or not _from_owner() or not alive or ult_charge < 1.0:
 		return
 	ult_charge = 0.0
 	_use_ability(hero.ability_ult)
 	print("%s used %s" % [name, hero.ability_ult.display_name])
 
 
-## Server: apply an ability's effect (movement kinds are applied owner-side).
+## Server: apply an ability's effect.
 func _use_ability(ability: AbilityData) -> void:
 	var end_ms := Time.get_ticks_msec() + int(ability.duration * 1000.0)
 	match ability.kind:
+		AbilityData.Kind.DASH:
+			var input := _move_input if _move_input != Vector2.ZERO else Vector2(0, -1)
+			var dir := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized()
+			velocity.x = dir.x * ability.power
+			velocity.z = dir.z * ability.power
+			_dash_time = ability.duration
+		AbilityData.Kind.LEAP:
+			velocity = -transform.basis.z * ability.power + Vector3.UP * ability.vertical
 		AbilityData.Kind.OVERCHARGE:
 			fire_rate_mult = ability.power
 			_overcharge_end_ms = end_ms
@@ -618,22 +778,13 @@ func server_respawn() -> void:
 	_reload_id += 1
 	_clear_effects()
 	var arena := get_tree().get_first_node_in_group("arena")
-	var pos: Vector3 = arena.random_spawn(team)
-	global_position = pos
-	teleport.rpc_id(get_multiplayer_authority(), pos)
+	global_position = arena.random_spawn(team)
+	velocity = Vector3.ZERO
+	_dash_time = 0.0
 	alive = true
 
 
 # --- Server -> client notifications -----------------------------------------
-
-@rpc("any_peer", "call_local", "reliable")
-func teleport(pos: Vector3) -> void:
-	if multiplayer.get_remote_sender_id() != 1:
-		return
-	global_position = pos
-	velocity = Vector3.ZERO
-	_dash_time = 0.0
-
 
 @rpc("any_peer", "call_local", "reliable")
 func confirm_hit(killed: bool) -> void:
@@ -643,26 +794,13 @@ func confirm_hit(killed: bool) -> void:
 	$HUD/HitMarker.modulate = Color.RED if killed else Color.WHITE
 
 
-## Server told the owner an ability went off: start the cooldown display and
-## apply movement abilities (movement is owner-side).
+## Server told the owner an ability went off: start the cooldown display.
+## (Movement abilities are applied by the server and arrive via snapshots.)
 @rpc("any_peer", "call_local", "reliable")
 func ability_used(slot: int, cooldown: float) -> void:
 	if multiplayer.get_remote_sender_id() != 1:
 		return
 	_cooldowns[slot] = cooldown
-	var ability: AbilityData = hero.ability_q if slot == 0 else hero.ability_e
-	match ability.kind:
-		AbilityData.Kind.DASH:
-			var input := _move_input
-			if input == Vector2.ZERO:
-				input = Vector2(0, -1)
-			var dir := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized()
-			velocity.x = dir.x * ability.power
-			velocity.z = dir.z * ability.power
-			_dash_time = ability.duration
-		AbilityData.Kind.LEAP:
-			var forward := -transform.basis.z
-			velocity = forward * ability.power + Vector3.UP * ability.vertical
 
 
 @rpc("any_peer", "call_local", "unreliable")

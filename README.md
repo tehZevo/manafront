@@ -19,10 +19,10 @@ Or point `GODOT=/path/to/godot` at any Godot 4.8 binary.
 ```sh
 ./run.sh editor        # open the editor
 ./run.sh               # menu (Host / Join)
-./run.sh host [mode] [bots]   # listen server, you play too (mode: koth | ctf | siege)
+./run.sh host [mode] [nobots] # listen server, you play too (mode: koth | ctf | siege)
 ./run.sh join [addr]   # join (default 127.0.0.1)
-./run.sh server [mode] [bots] # headless dedicated server
-./run.sh duo [mode] [bots]    # host + client window, for local multiplayer testing
+./run.sh server [mode] [nobots] # headless dedicated server
+./run.sh duo [mode] [nobots]  # host + client window, for local multiplayer testing
 ```
 
 Port: UDP 24680.
@@ -64,22 +64,23 @@ second. Sprocket needs 2000 points; Bulwark and Thistle need 1500. Charge is kep
 
 Matches rotate KOTH → CTF → Siege. The end screen shows for 8 seconds, then the next mode starts.
 
-- **King of the Hill:** the gold center platform is the point. Stand on it alone to capture it (6s). The owning team
+- **King of the Hill:** the gold center platform is the point. Stand on it without enemies to capture it (8s alone; each extra teammate adds 25% speed, up to 2x). The owning team
   scores 1 point per second while holding it, but not while it's contested. First to 60 wins, with a 5-minute limit.
 - **Capture the Flag:** each team's flag sits in its corner. Grab the enemy flag and bring it to your own flag's
   base. Your flag must be at home to score. Dropped flags return after 10s, or right away if a teammate touches them.
   First to 3 wins, with an 8-minute limit.
 - **Siege:** a long one-lane map (built next to the arena at x = 200). Each team has an outer tower, an inner tower,
   and a base. They must be destroyed in that order; until then the next one is shielded. Towers and bases shoot the
-  nearest enemy minion, otherwise the nearest enemy hero. Minion waves (4 per team) spawn every 25s, walk the lane, and
+  nearest enemy minion, otherwise the nearest enemy hero. Minion waves (6 per team) spawn every 25s, walk the lane, and
   fight the nearest enemy: minions first, then buildings, then heroes. Kill the enemy wave to push your own minions
   forward. Heroes deal half damage to buildings. Destroying the enemy base wins. At the 15-minute limit, more
   buildings destroyed wins, then more total building health.
 
 ## AI heroes
 
-The host sets how many in the menu, or with `--bots N` / the `[bots]` argument to `run.sh`. Bots run on the
-server (`scripts/bot_brain.gd`). They walk the navmesh to the current objective (the point, a flag or flag
+Matches are 6v6. Bots fill every slot humans aren't using: when a human joins, they go to the team with fewer
+humans and a bot on that team leaves; when they leave, a bot takes their place. Turn this off with the menu checkbox,
+`--no-bots`, or the `nobots` argument to `run.sh`. Bots run on the server (`scripts/bot_brain.gd`). They walk the navmesh to the current objective (the point, a flag or flag
 carrier, or behind their frontmost minion in Siege), shoot the nearest visible enemy (heroes, then minions, then
 buildings), and use abilities and ultimates with simple rules based on each ability's kind.
 
@@ -94,12 +95,19 @@ The top-right feed shows eliminations, plus point captures, flag events, and bui
 
 ## Networking model
 
-- The **owning client** moves its character. Position and rotation sync through `OwnerSync`.
-- The **server** owns team, hero, health, ammo, status effects, and alive/dead status (`ServerSync`). It runs all hit
-  detection, abilities, and objectives. Clients only request shots, reloads, abilities, and hero swaps. Movement
-  abilities (dash, leap) are applied by the owner once the server approves them. The server checks ammo and fire rate, then raycasts from the
-  character's head toward the client's crosshair point.
-- Movement is not cheat-proof yet. That needs server-side movement with client prediction, which comes later.
+The server is authoritative for everything, movement included.
+
+- **Your player:** the client sends its inputs every physics tick (`submit_inputs`: move, look, buttons, with a
+  sequence number; the last 3 are repeated to cover packet loss). The server runs the same movement code on them.
+  The client predicts locally so movement feels instant. Each server snapshot says which input it processed last.
+  If the client's prediction for that input is more than 10 cm off, it snaps to the server state and replays the
+  inputs since then.
+- **Everyone else** (other players, bots, minions): clients render them about 6 ticks (100 ms) in the past and
+  blend between the two server snapshots around that time (`SnapshotBuffer`, `NetClock`).
+- The server also owns team, hero, health, ammo, effects and alive/dead (`ServerSync`), and runs all hit detection,
+  abilities (dash and leap included) and objectives. Clients only request shots, reloads, abilities and hero swaps.
+  Shots are checked for ammo and fire rate, then raycast from the character's head toward the client's crosshair
+  point. There's no lag compensation yet, so you have to lead remote targets by your ping.
 
 ## Layout
 

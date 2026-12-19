@@ -42,19 +42,31 @@ material = SubResource("Mat_shield")
 radius = 1.0
 height = 2.2
 
-[sub_resource type="SceneReplicationConfig" id="Sync_owner"]
+[sub_resource type="SceneReplicationConfig" id="Sync_motion"]
 properties/0/path = NodePath(".:sync_pos")
 properties/0/spawn = true
 properties/0/replication_mode = 1
-properties/1/path = NodePath(".:sync_yaw")
+properties/1/path = NodePath(".:sync_vel")
 properties/1/spawn = true
 properties/1/replication_mode = 1
-properties/2/path = NodePath(".:sync_pitch")
+properties/2/path = NodePath(".:sync_yaw")
 properties/2/spawn = true
 properties/2/replication_mode = 1
-properties/3/path = NodePath(".:sprinting")
+properties/3/path = NodePath(".:sync_pitch")
 properties/3/spawn = true
-properties/3/replication_mode = 2
+properties/3/replication_mode = 1
+properties/4/path = NodePath(".:sync_dash")
+properties/4/spawn = true
+properties/4/replication_mode = 1
+properties/5/path = NodePath(".:sync_ack")
+properties/5/spawn = true
+properties/5/replication_mode = 1
+properties/6/path = NodePath(".:sprinting")
+properties/6/spawn = true
+properties/6/replication_mode = 2
+properties/7/path = NodePath(".:sync_tick")
+properties/7/spawn = true
+properties/7/replication_mode = 1
 
 [sub_resource type="SceneReplicationConfig" id="Sync_server"]
 properties/0/path = NodePath(".:health")
@@ -142,8 +154,8 @@ path_desired_distance = 0.8
 target_desired_distance = 1.0
 path_max_distance = 4.0
 
-[node name="OwnerSync" type="MultiplayerSynchronizer" parent="."]
-replication_config = SubResource("Sync_owner")
+[node name="MotionSync" type="MultiplayerSynchronizer" parent="."]
+replication_config = SubResource("Sync_motion")
 
 [node name="ServerSync" type="MultiplayerSynchronizer" parent="."]
 replication_config = SubResource("Sync_server")

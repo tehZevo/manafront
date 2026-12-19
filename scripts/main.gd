@@ -6,10 +6,14 @@ extends Node
 ##   --server          dedicated server, no local player (works with --headless)
 ##   --join <address>  connect to a server
 ##   --mode koth|ctf|siege  starting game mode when hosting (default koth)
-##   --bots <n>        add n AI heroes when hosting
+##   --no-bots         don't fill empty slots with AI heroes
+##
+## Teams are 6v6: when hosting, bots fill every slot humans aren't using and
+## step aside as humans join.
 
 const PORT := 24680
 const MAX_PLAYERS := 12
+const TEAM_SIZE := 6
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 
 @onready var players: Node3D = $Players
@@ -31,9 +35,8 @@ func _ready() -> void:
 	var mode_i := args.find("--mode")
 	if mode_i != -1 and mode_i + 1 < args.size():
 		%ModeSelect.selected = maxi(match_node.MODE_IDS.find(args[mode_i + 1]), 0)
-	var bots_i := args.find("--bots")
-	if bots_i != -1 and bots_i + 1 < args.size():
-		%BotCount.value = args[bots_i + 1].to_int()
+	if "--no-bots" in args:
+		%FillBots.button_pressed = false
 	if "--host" in args:
 		host()
 	elif "--server" in args:
@@ -54,11 +57,13 @@ func host(dedicated := false) -> void:
 	multiplayer.peer_disconnected.connect(_remove_player)
 	menu.hide()
 	print("Hosting on port %d%s" % [PORT, " (dedicated)" if dedicated else ""])
+	if dedicated:
+		Engine.max_fps = Engine.physics_ticks_per_second
+	_fill_bots = %FillBots.button_pressed
 	arena.bake_navigation()
 	if not dedicated:
 		_add_player(1)
-	for i in int(%BotCount.value):
-		_add_bot()
+	_rebalance()
 	match_node.start_match(%ModeSelect.selected)
 
 
@@ -74,38 +79,14 @@ func join(address: String) -> void:
 
 var _human_count := 0
 var _bot_count := 0
+var _fill_bots := true
 
 
 func _add_player(id: int) -> void:
 	_human_count += 1
-	_spawn_player(str(id), "Player %d" % _human_count, 0)
+	_spawn_player(str(id), "Player %d" % _human_count, 0, _pick_team())
 	print("Peer %d joined" % id)
-
-
-## Server: add an AI hero with a random hero on the smaller team.
-func _add_bot() -> void:
-	_bot_count += 1
-	_spawn_player("Bot%d" % _bot_count, "Bot %d" % _bot_count, randi() % Heroes.LIST.size())
-
-
-func _spawn_player(node_name: String, display_name: String, hero_index: int) -> void:
-	var player := PLAYER_SCENE.instantiate()
-	player.name = node_name
-	player.player_name = display_name
-	player.hero_index = hero_index
-	player.team = _pick_team()
-	player.spawn_position = arena.random_spawn(player.team)
-	player.position = player.spawn_position
-	players.add_child(player, true)
-
-
-## The team with fewer players (Ember on a tie).
-func _pick_team() -> int:
-	var counts := [0, 0]
-	for p in players.get_children():
-		if not p.is_queued_for_deletion() and (p.team == 0 or p.team == 1):
-			counts[p.team] += 1
-	return 0 if counts[0] <= counts[1] else 1
+	_rebalance()
 
 
 func _remove_player(id: int) -> void:
@@ -113,6 +94,55 @@ func _remove_player(id: int) -> void:
 	if player:
 		player.queue_free()
 	print("Peer %d left" % id)
+	_rebalance()
+
+
+func _spawn_player(node_name: String, display_name: String, hero_index: int, team: int) -> void:
+	var player := PLAYER_SCENE.instantiate()
+	player.name = node_name
+	player.player_name = display_name
+	player.hero_index = hero_index
+	player.team = team
+	player.position = arena.random_spawn(team)
+	player.sync_pos = player.position
+	players.add_child(player, true)
+
+
+func _active_players() -> Array:
+	return players.get_children().filter(func(p: Node) -> bool: return not p.is_queued_for_deletion())
+
+
+## Humans join the team with fewer humans (fewer players overall on a tie).
+func _pick_team() -> int:
+	var humans := [0, 0]
+	var total := [0, 0]
+	for p in _active_players():
+		if p.team == 0 or p.team == 1:
+			total[p.team] += 1
+			if not p.is_bot:
+				humans[p.team] += 1
+	if humans[0] != humans[1]:
+		return 0 if humans[0] < humans[1] else 1
+	return 0 if total[0] <= total[1] else 1
+
+
+## Server: add or remove bots so each team has TEAM_SIZE players.
+func _rebalance() -> void:
+	for team in 2:
+		var humans := 0
+		var bots: Array = []
+		for p in _active_players():
+			if p.team == team:
+				if p.is_bot:
+					bots.append(p)
+				else:
+					humans += 1
+		var wanted := maxi(TEAM_SIZE - humans, 0) if _fill_bots else 0
+		while bots.size() > wanted:
+			bots.pop_back().queue_free()
+		for i in wanted - bots.size():
+			_bot_count += 1
+			_spawn_player("Bot%d" % _bot_count, "Bot %d" % _bot_count, randi() % Heroes.LIST.size(), team)
 
 
 func _on_connected() -> void:

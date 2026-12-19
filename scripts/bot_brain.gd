@@ -1,7 +1,7 @@
 class_name BotBrain
 extends RefCounted
 ## Server-side AI for bot heroes. Each physics frame think() returns an intent
-## dictionary (same shape as a human's, see Player._apply_intent).
+## dictionary (same shape as a human's, see Player._human_intent).
 ##
 ## Behaviour: walk the navmesh toward the current mode's objective, shoot the
 ## best visible enemy (heroes > minions > buildings), and use abilities with

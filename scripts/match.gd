@@ -16,8 +16,8 @@ const CTF_CAPTURE_RADIUS := 2.0
 const MINION_SCENE := preload("res://scenes/minion.tscn")
 const WAVE_INTERVAL := 25.0
 const FIRST_WAVE_DELAY := 5.0
-const WAVE_SIZE := 4
-const MAX_MINIONS := 48
+const WAVE_SIZE := 6
+const MAX_MINIONS := 72
 
 var mode := Mode.KOTH
 var phase := Phase.WAITING
@@ -146,6 +146,7 @@ func _spawn_wave(team: int) -> void:
 		m.position = own_base.global_position + Vector3(
 			-1.2 if i % 2 == 0 else 1.2, 0.3, forward * (6.0 - 1.5 * float(i / 2)))
 		m.sync_pos = m.position
+		m.sync_tick = Engine.get_physics_frames()
 		minions.add_child(m, true)
 
 
@@ -217,9 +218,7 @@ func feed(text: String) -> void:
 	box.add_child(line)
 	while box.get_child_count() > FEED_LINES:
 		box.get_child(0).free()
-	get_tree().create_timer(FEED_TIME).timeout.connect(func() -> void:
-		if is_instance_valid(line):
-			line.queue_free())
+	get_tree().create_timer(FEED_TIME).timeout.connect(line.queue_free)
 
 
 # --- HUD (every peer) -------------------------------------------------------
