@@ -9,6 +9,22 @@ const DIR := "res://assets/sfx/"
 ## Metres at which positional sounds are at full volume / fade out completely.
 const UNIT_SIZE := 6.0
 const MAX_DISTANCE := 70.0
+## Mix: base loudness per sound in dB (0 = as generated). The volume passed to
+## play()/play_at() is added on top. Combat feedback (hit, kill, hurt) is kept
+## well above gunfire so you can always tell when you land shots or get hit.
+const MIX := {
+	"hit": 4.0,
+	"kill": 5.0,
+	"hurt": 5.0,
+	"shot_rifle": -20.0,
+	"shot_pistol": -19.0,
+	"shot_shotgun": -18.0,
+	"whizz": -17.0,
+	"minion_shot": -16.0,
+	"tower_shot": -10.0,
+	"step": -10.0,
+}
+
 ## Cap on simultaneous copies of the same sound, so 12 rifles don't clip.
 const MAX_PER_SOUND := 6
 
@@ -59,7 +75,7 @@ static func _setup(player: Node, sound: String, volume_db: float, pitch_jitter: 
 		player.free()
 		return false
 	player.stream = _streams[sound]
-	player.volume_db = volume_db
+	player.volume_db = MIX.get(sound, 0.0) + volume_db
 	player.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
 	_playing[sound] = _playing.get(sound, 0) + 1
 	player.finished.connect(func() -> void:

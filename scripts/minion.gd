@@ -187,5 +187,5 @@ func take_damage(amount: int, _attacker: Node) -> bool:
 func show_shot(from: Vector3, to: Vector3) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	Sfx.play_at("minion_shot", from, -6.0)
+	Sfx.play_at("minion_shot", from)
 	Fx.line(get_tree(), from, to, Teams.color(team).lightened(0.5), 0.06)

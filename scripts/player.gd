@@ -262,9 +262,9 @@ func _footsteps(delta: float) -> void:
 	if _step_acc >= STEP_DISTANCE:
 		_step_acc = 0.0
 		if _is_local:
-			Sfx.play("step", -16.0, 0.15)
+			Sfx.play("step", -6.0, 0.15)
 		else:
-			Sfx.play_at("step", global_position, -6.0, 0.15)
+			Sfx.play_at("step", global_position, 0.0, 0.15)
 
 
 # --- Input commands ---------------------------------------------------------
@@ -887,9 +887,9 @@ func confirm_hit(killed: bool) -> void:
 	_hit_marker_time = 0.15
 	$HUD/HitMarker.modulate = Color.RED if killed else Color.WHITE
 	if killed:
-		Sfx.play("kill", -1.0, 0.04)
+		Sfx.play("kill", 0.0, 0.04)
 	else:
-		Sfx.play("hit", -3.0, 0.08)
+		Sfx.play("hit", 0.0, 0.08)
 
 
 ## Server -> owner: you were hit by something at `from`.
@@ -919,9 +919,9 @@ func show_shots(from: Vector3, ends: PackedVector3Array) -> void:
 	if multiplayer.get_remote_sender_id() != 1 or DisplayServer.get_name() == "headless":
 		return
 	if _is_local:
-		Sfx.play(weapon.fire_sound, -8.0, 0.06)
+		Sfx.play(weapon.fire_sound, 0.0, 0.06)
 	else:
-		Sfx.play_at(weapon.fire_sound, from, -2.0)
+		Sfx.play_at(weapon.fire_sound, from, 4.0) # others' guns: a bit louder up close, fades with distance
 		_whizz(from, ends)
 	var mesh := ImmediateMesh.new()
 	var mat := StandardMaterial3D.new()
@@ -984,7 +984,7 @@ func _whizz(from: Vector3, ends: PackedVector3Array) -> void:
 			best = d
 			best_point = point
 	if best < WHIZZ_RADIUS:
-		Sfx.play_at("whizz", best_point, 2.0, 0.15)
+		Sfx.play_at("whizz", best_point, 0.0, 0.15)
 
 
 const ABILITY_SOUNDS := {
