@@ -2,9 +2,9 @@ class_name Minion
 extends CharacterBody3D
 ## Siege lane minion. Fully server-driven; clients just see synced state.
 ##
-## Walks down the lane toward the enemy base. Attacks the nearest enemy in
-## aggro range: other minions first, then shielded-off (vulnerable) structures,
-## then heroes.
+## Walks the navmesh toward the enemy base. Attacks the nearest enemy in
+## aggro range: other minions first, then vulnerable structures, then heroes.
+## Clients don't simulate; they glide toward the synced sync_pos/sync_yaw.
 
 const MAX_HEALTH := 150
 const SPEED := 3.5
@@ -13,6 +13,7 @@ const ATTACK_RANGE := 8.0
 const AGGRO_RANGE := 11.0
 const ATTACK_INTERVAL := 1.0
 const RETARGET_INTERVAL := 0.25
+const NET_SMOOTHING := 15.0
 
 var team := 0:
 	set(value):
@@ -20,10 +21,11 @@ var team := 0:
 		_apply_look()
 var health := MAX_HEALTH
 var alive := true
+var sync_pos := Vector3.ZERO
+var sync_yaw := 0.0
 
-## Server only: where to walk (enemy base) and the lane's centre line.
+## Server only: where to walk (the enemy base).
 var goal := Vector3.ZERO
-var lane_x := 0.0
 
 var _target: Node3D = null
 var _retarget_in := 0.0
@@ -31,9 +33,15 @@ var _attack_cooldown := 0.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
+@onready var nav_agent: NavigationAgent3D = $NavAgent
+
+
 func _ready() -> void:
 	add_to_group("minions")
 	_apply_look()
+	if not multiplayer.is_server():
+		global_position = sync_pos
+		rotation.y = sync_yaw
 
 
 func _apply_look() -> void:
@@ -47,13 +55,23 @@ func _apply_look() -> void:
 	$HealthBar.material_override = bar_mat
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	$HealthBar.scale.x = maxf(float(health) / MAX_HEALTH, 0.01)
+	if not multiplayer.is_server():
+		var t := 1.0 - exp(-NET_SMOOTHING * delta)
+		global_position = global_position.lerp(sync_pos, t)
+		rotation.y = lerp_angle(rotation.y, sync_yaw, t)
 
 
 func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server() or not alive:
 		return
+	_server_step(delta)
+	sync_pos = global_position
+	sync_yaw = rotation.y
+
+
+func _server_step(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
 	else:
@@ -73,13 +91,9 @@ func _physics_process(delta: float) -> void:
 			_target.take_damage(DAMAGE, self)
 			show_shot.rpc(global_position + Vector3.UP * 0.8, _target.global_position + Vector3.UP)
 	elif _target:
-		move = _target.global_position - global_position
+		move = _path_step(_target.global_position)
 	else:
-		# Head down the lane, drifting back to its centre line.
-		var ahead := signf(goal.z - global_position.z) * 4.0
-		move = Vector3(lane_x, 0.0, global_position.z + ahead) - global_position
-		if absf(goal.z - global_position.z) < 1.0:
-			move = Vector3.ZERO
+		move = _path_step(goal)
 	move.y = 0.0
 	if move.length() > 0.1:
 		move = move.normalized() * SPEED
@@ -87,6 +101,17 @@ func _physics_process(delta: float) -> void:
 	velocity.x = move.x
 	velocity.z = move.z
 	move_and_slide()
+
+
+## Direction toward `dest` along the navmesh (straight line until it's baked).
+func _path_step(dest: Vector3) -> Vector3:
+	if NavigationServer3D.map_get_iteration_id(nav_agent.get_navigation_map()) == 0:
+		return dest - global_position
+	if nav_agent.target_position.distance_to(dest) > 1.0:
+		nav_agent.target_position = dest
+	if nav_agent.is_navigation_finished():
+		return Vector3.ZERO
+	return nav_agent.get_next_path_position() - global_position
 
 
 func _face(point: Vector3) -> void:

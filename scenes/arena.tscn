@@ -75,8 +75,19 @@ properties/2/path = NodePath(".:alive")
 properties/2/spawn = true
 properties/2/replication_mode = 1
 
-[node name="Arena" type="Node3D"]
+[sub_resource type="NavigationMesh" id="NavMesh"]
+geometry_parsed_geometry_type = 1
+geometry_source_geometry_mode = 1
+geometry_source_group_name = &"navmesh_source"
+agent_height = 1.75
+agent_radius = 0.5
+agent_max_climb = 0.5
+
+[node name="Arena" type="Node3D" groups=["navmesh_source"]]
 script = ExtResource("1_script")
+
+[node name="NavRegion" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("NavMesh")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Env")
@@ -122,15 +133,15 @@ size = Vector3(8, 1.5, 8)
 material = SubResource("Mat_point")
 
 [node name="RampS" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.970, 0.2425, 0, -0.2425, 0.970, 0, 0.6, 7)
+transform = Transform3D(1, 0, 0, 0, 0.970, -0.2425, 0, 0.2425, 0.970, 0, -0.22, 6.7575)
 use_collision = true
-size = Vector3(3, 0.3, 6.2)
+size = Vector3(3, 2, 6.2)
 material = SubResource("Mat_point")
 
 [node name="RampN" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.970, -0.2425, 0, 0.2425, 0.970, 0, 0.6, -7)
+transform = Transform3D(1, 0, 0, 0, 0.970, 0.2425, 0, -0.2425, 0.970, 0, -0.22, -6.7575)
 use_collision = true
-size = Vector3(3, 0.3, 6.2)
+size = Vector3(3, 2, 6.2)
 material = SubResource("Mat_point")
 
 [node name="Cover1" type="CSGBox3D" parent="."]

@@ -5,7 +5,8 @@ extends Node
 ##   --host            listen server (you play too)
 ##   --server          dedicated server, no local player (works with --headless)
 ##   --join <address>  connect to a server
-##   --mode koth|ctf   starting game mode when hosting (default koth)
+##   --mode koth|ctf|siege  starting game mode when hosting (default koth)
+##   --bots <n>        add n AI heroes when hosting
 
 const PORT := 24680
 const MAX_PLAYERS := 12
@@ -30,6 +31,9 @@ func _ready() -> void:
 	var mode_i := args.find("--mode")
 	if mode_i != -1 and mode_i + 1 < args.size():
 		%ModeSelect.selected = maxi(match_node.MODE_IDS.find(args[mode_i + 1]), 0)
+	var bots_i := args.find("--bots")
+	if bots_i != -1 and bots_i + 1 < args.size():
+		%BotCount.value = args[bots_i + 1].to_int()
 	if "--host" in args:
 		host()
 	elif "--server" in args:
@@ -50,8 +54,11 @@ func host(dedicated := false) -> void:
 	multiplayer.peer_disconnected.connect(_remove_player)
 	menu.hide()
 	print("Hosting on port %d%s" % [PORT, " (dedicated)" if dedicated else ""])
+	arena.bake_navigation()
 	if not dedicated:
 		_add_player(1)
+	for i in int(%BotCount.value):
+		_add_bot()
 	match_node.start_match(%ModeSelect.selected)
 
 
@@ -65,14 +72,31 @@ func join(address: String) -> void:
 	status_label.text = "Connecting to %s..." % address
 
 
+var _human_count := 0
+var _bot_count := 0
+
+
 func _add_player(id: int) -> void:
+	_human_count += 1
+	_spawn_player(str(id), "Player %d" % _human_count, 0)
+	print("Peer %d joined" % id)
+
+
+## Server: add an AI hero with a random hero on the smaller team.
+func _add_bot() -> void:
+	_bot_count += 1
+	_spawn_player("Bot%d" % _bot_count, "Bot %d" % _bot_count, randi() % Heroes.LIST.size())
+
+
+func _spawn_player(node_name: String, display_name: String, hero_index: int) -> void:
 	var player := PLAYER_SCENE.instantiate()
-	player.name = str(id)
+	player.name = node_name
+	player.player_name = display_name
+	player.hero_index = hero_index
 	player.team = _pick_team()
 	player.spawn_position = arena.random_spawn(player.team)
 	player.position = player.spawn_position
 	players.add_child(player, true)
-	print("Peer %d joined" % id)
 
 
 ## The team with fewer players (Ember on a tie).

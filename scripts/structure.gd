@@ -87,7 +87,8 @@ func take_damage(amount: int, attacker: Node) -> bool:
 	health = maxi(health - amount, 0)
 	if health == 0:
 		alive = false
-		print("%s destroyed the %s %s" % [attacker.name, Teams.team_name(team), display_name])
+		var m := get_tree().get_first_node_in_group("match")
+		m.announce("%s destroyed the %s" % [m.who(attacker), m.who(self)])
 		return true
 	return false
 

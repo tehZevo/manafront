@@ -9,6 +9,13 @@ func _ready() -> void:
 	add_to_group("arena")
 
 
+## Server: build the navmesh from the maps' collision (runs on a thread).
+## Minions and bots walk straight lines until it's ready.
+func bake_navigation() -> void:
+	$NavRegion.bake_finished.connect(func() -> void: print("Navmesh baked"), CONNECT_ONE_SHOT)
+	$NavRegion.bake_navigation_mesh(true)
+
+
 func random_spawn(team: int) -> Vector3:
 	var match_node := get_tree().get_first_node_in_group("match")
 	var root: Node = $Siege/SpawnPoints if match_node and match_node.mode == match_node.Mode.SIEGE else $SpawnPoints

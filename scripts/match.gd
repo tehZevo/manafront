@@ -60,7 +60,7 @@ func start_match(new_mode: int) -> void:
 	for p in _players():
 		p.ult_charge = 0.0
 		p.server_respawn()
-	print("Match started: %s" % MODE_NAMES[mode])
+	announce("[b]%s[/b] started" % MODE_NAMES[mode])
 
 
 func score(team: int) -> float:
@@ -111,7 +111,7 @@ func _tick_ctf(delta: float) -> void:
 		if own_flag.state == Flag.State.HOME \
 				and carrier.global_position.distance_to(own_flag.home_position) <= CTF_CAPTURE_RADIUS:
 			_add_score(carrier.team, 1.0)
-			print("%s captured the %s flag" % [Teams.team_name(carrier.team), Teams.team_name(f.team)])
+			announce("%s captured the %s" % [who(carrier), Teams.bbcode(f.team, Teams.team_name(f.team) + " flag")])
 			f.return_home()
 
 
@@ -141,11 +141,11 @@ func _spawn_wave(team: int) -> void:
 		_minion_count += 1
 		m.name = "M%d" % _minion_count
 		m.team = team
-		m.lane_x = arena.SIEGE_LANE_X
 		m.goal = enemy_base.global_position
 		# Two columns in front of the base, staggered back.
 		m.position = own_base.global_position + Vector3(
 			-1.2 if i % 2 == 0 else 1.2, 0.3, forward * (6.0 - 1.5 * float(i / 2)))
+		m.sync_pos = m.position
 		minions.add_child(m, true)
 
 
@@ -173,7 +173,53 @@ func _check_end() -> void:
 		winner = -1
 	phase = Phase.ENDED
 	time_left = END_SCREEN_TIME
-	print("Match over: %s" % ("draw" if winner == -1 else Teams.team_name(winner) + " wins"))
+	announce("Match over: " + ("draw" if winner == -1 else Teams.bbcode(winner, Teams.team_name(winner) + " wins")))
+
+
+# --- Kill feed / announcements ----------------------------------------------
+
+const FEED_LINES := 6
+const FEED_TIME := 6.0
+
+
+## Server: show a line in everyone's feed (BBCode allowed).
+func announce(text: String) -> void:
+	if multiplayer.is_server():
+		print(text)
+		feed.rpc(text)
+
+
+## Server: kill feed line for `victim` being eliminated by `attacker`.
+func announce_kill(attacker: Node, victim: Node) -> void:
+	announce("%s  [color=#aaaaaa]eliminated[/color]  %s" % [who(attacker), who(victim)])
+
+
+## Team-coloured display name for a player, minion or structure.
+func who(node: Node) -> String:
+	if node is Player:
+		return Teams.bbcode(node.team, "%s (%s)" % [node.player_name, node.hero.display_name])
+	if node is Structure:
+		return Teams.bbcode(node.team, "%s %s" % [Teams.team_name(node.team), node.display_name])
+	if node is Minion:
+		return Teams.bbcode(node.team, Teams.team_name(node.team) + " minion")
+	return "?"
+
+
+@rpc("authority", "call_local", "reliable")
+func feed(text: String) -> void:
+	var box: VBoxContainer = $HUD/Feed
+	var line := RichTextLabel.new()
+	line.bbcode_enabled = true
+	line.fit_content = true
+	line.scroll_active = false
+	line.add_theme_font_size_override("normal_font_size", 18)
+	line.text = "[right]%s[/right]" % text
+	box.add_child(line)
+	while box.get_child_count() > FEED_LINES:
+		box.get_child(0).free()
+	get_tree().create_timer(FEED_TIME).timeout.connect(func() -> void:
+		if is_instance_valid(line):
+			line.queue_free())
 
 
 # --- HUD (every peer) -------------------------------------------------------

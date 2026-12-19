@@ -19,10 +19,10 @@ Or point `GODOT=/path/to/godot` at any Godot 4.8 binary.
 ```sh
 ./run.sh editor        # open the editor
 ./run.sh               # menu (Host / Join)
-./run.sh host [mode]   # listen server, you play too (mode: koth | ctf | siege)
+./run.sh host [mode] [bots]   # listen server, you play too (mode: koth | ctf | siege)
 ./run.sh join [addr]   # join (default 127.0.0.1)
-./run.sh server [mode] # headless dedicated server
-./run.sh duo [mode]    # host + client window, for local multiplayer testing
+./run.sh server [mode] [bots] # headless dedicated server
+./run.sh duo [mode] [bots]    # host + client window, for local multiplayer testing
 ```
 
 Port: UDP 24680.
@@ -75,6 +75,22 @@ Matches rotate KOTH → CTF → Siege. The end screen shows for 8 seconds, then 
   fight the nearest enemy: minions first, then buildings, then heroes. Kill the enemy wave to push your own minions
   forward. Heroes deal half damage to buildings. Destroying the enemy base wins. At the 15-minute limit, more
   buildings destroyed wins, then more total building health.
+
+## AI heroes
+
+The host sets how many in the menu, or with `--bots N` / the `[bots]` argument to `run.sh`. Bots run on the
+server (`scripts/bot_brain.gd`). They walk the navmesh to the current objective (the point, a flag or flag
+carrier, or behind their frontmost minion in Siege), shoot the nearest visible enemy (heroes, then minions, then
+buildings), and use abilities and ultimates with simple rules based on each ability's kind.
+
+## Pathfinding
+
+The server bakes a navmesh from the maps' collision when hosting (`Arena/NavRegion`, about 50 ms). Minions and
+bots follow it with `NavigationAgent3D`.
+
+## Kill feed
+
+The top-right feed shows eliminations, plus point captures, flag events, and buildings destroyed.
 
 ## Networking model
 

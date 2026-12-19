@@ -32,11 +32,24 @@ const HIT_MASK := 0b11 # world + players/minions
 const STRUCTURE_DAMAGE_MULT := 0.5
 ## Ult charge points gained per second just for being alive.
 const ULT_PASSIVE_PER_SEC := 5.0
+## How fast remote players catch up to their synced position (higher = snappier).
+const NET_SMOOTHING := 18.0
 
-# Synced from the owner.
+# Synced from the owner (or the server, for bots). Remote peers smooth
+# toward these instead of snapping, see _smooth_remote().
 var sprinting := false
+var sync_pos := Vector3.ZERO:
+	set(value):
+		sync_pos = value
+		_net_received = true
+var sync_yaw := 0.0
+var sync_pitch := 0.0
 
 # Synced from the server.
+var player_name := "":
+	set(value):
+		player_name = value
+		_apply_look()
 var team := -1:
 	set(value):
 		team = value
@@ -61,16 +74,22 @@ var fortified := false:
 		if shield:
 			shield.visible = value
 
+## Server-controlled AI player (node name starts with "Bot").
+var is_bot := false
 ## Server only: bumps on every respawn so objectives can tell a "new life".
 var life_id := 0
 ## Server only: where this player first spawns (sent to the owner on join).
 var spawn_position := Vector3.ZERO
 
 var aiming := false
+var _is_local := false # the human playing on this machine
+var _net_received := false
+var _move_input := Vector2.ZERO
+var _brain: BotBrain
 var _fire_cooldown := 0.0
 var _hit_marker_time := 0.0
 var _dash_time := 0.0
-var _cooldowns := [0.0, 0.0] # owner-side display of Q/E cooldowns
+var _cooldowns := [0.0, 0.0] # owner-side Q/E cooldowns
 
 # Server-side bookkeeping.
 var _last_server_shot_ms := -100000
@@ -93,6 +112,7 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 @onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
 @onready var gun: Node3D = $Gun
 @onready var hud: CanvasLayer = $HUD
+@onready var nav_agent: NavigationAgent3D = $NavAgent
 
 
 var hero: HeroData:
@@ -105,8 +125,9 @@ var weapon: WeaponStats:
 
 
 func _enter_tree() -> void:
-	# Node name is the owning peer id (set by the server before spawning).
-	set_multiplayer_authority(str(name).to_int())
+	# Node name is the owning peer id, or "Bot<n>" for server-run bots.
+	is_bot = str(name).begins_with("Bot")
+	set_multiplayer_authority(1 if is_bot else str(name).to_int())
 	$ServerSync.set_multiplayer_authority(1)
 
 
@@ -116,13 +137,15 @@ func _ready() -> void:
 		health = hero.max_health
 		ammo = weapon.magazine
 	spring_arm.add_excluded_object(get_rid())
-	var is_local := is_multiplayer_authority()
-	camera.current = is_local
-	hud.visible = is_local
-	$NameTag.visible = not is_local
+	_is_local = is_multiplayer_authority() and not is_bot
+	camera.current = _is_local
+	hud.visible = _is_local
+	$NameTag.visible = not _is_local
 	$Shield.visible = fortified
 	_apply_look()
-	if is_local:
+	if is_bot and multiplayer.is_server():
+		_brain = BotBrain.new(self)
+	if _is_local:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		if not multiplayer.is_server():
 			# Position is owner-synced, so the server's spawn point doesn't
@@ -131,14 +154,14 @@ func _ready() -> void:
 	print("[peer %d] player %s ready" % [multiplayer.get_unique_id(), name])
 
 
-func is_ally(other: Player) -> bool:
+func is_ally(other: Node) -> bool:
 	return other.team == team and team != -1
 
 
 # --- Owner-side input -------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_multiplayer_authority():
+	if not _is_local:
 		return
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseMotion and captured:
@@ -162,25 +185,49 @@ func _physics_process(delta: float) -> void:
 	if multiplayer.is_server():
 		_update_effects(delta)
 	if not is_multiplayer_authority():
+		_smooth_remote(delta)
 		return
 	for i in 2:
 		_cooldowns[i] = maxf(_cooldowns[i] - delta, 0.0)
-	_update_hud(delta)
-	if not alive:
-		return
+	if _is_local:
+		_update_hud(delta)
+	if alive:
+		var intent := _brain.think(delta) if is_bot else _human_intent()
+		_apply_intent(intent, delta)
+	sync_pos = global_position
+	sync_yaw = rotation.y
+	sync_pitch = camera_pivot.rotation.x
 
-	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	var input := Vector2.ZERO
-	if captured:
-		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	aiming = captured and Input.is_action_pressed("aim")
-	var firing := captured and Input.is_action_pressed("fire")
-	sprinting = (captured and Input.is_action_pressed("sprint")
-		and input.y < -0.1 and not aiming and not firing)
+
+## What a human wants to do this frame, read from the keyboard and mouse.
+func _human_intent() -> Dictionary:
+	var intent := {}
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return intent
+	intent.move = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	intent.aim = Input.is_action_pressed("aim")
+	intent.fire = Input.is_action_pressed("fire")
+	intent.sprint = Input.is_action_pressed("sprint")
+	intent.jump = Input.is_action_just_pressed("jump")
+	intent.reload = Input.is_action_just_pressed("reload")
+	intent.abilities = [Input.is_action_just_pressed("ability_1"), Input.is_action_just_pressed("ability_2")]
+	intent.ult = Input.is_action_just_pressed("ultimate")
+	return intent
+
+
+## Move, shoot and use abilities from an intent dictionary (human or bot).
+## Keys (all optional): move: Vector2, aim, fire, sprint, jump, reload: bool,
+## aim_point: Vector3, abilities: [bool, bool], ult: bool.
+func _apply_intent(intent: Dictionary, delta: float) -> void:
+	var input: Vector2 = intent.get("move", Vector2.ZERO)
+	_move_input = input
+	aiming = intent.get("aim", false)
+	var firing: bool = intent.get("fire", false)
+	sprinting = intent.get("sprint", false) and input.y < -0.1 and not aiming and not firing
 
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
-	elif captured and Input.is_action_just_pressed("jump"):
+	elif intent.get("jump", false):
 		velocity.y = JUMP_VELOCITY
 
 	_dash_time -= delta
@@ -199,22 +246,37 @@ func _physics_process(delta: float) -> void:
 			velocity.z = lerpf(velocity.z, target.z, t)
 	move_and_slide()
 
-	_update_camera(delta)
+	if _is_local:
+		_update_camera(delta)
 
 	_fire_cooldown -= delta
 	if firing:
-		_try_fire()
-	if captured:
-		if Input.is_action_just_pressed("reload"):
-			request_reload.rpc_id(1)
-		for slot in 2:
-			if Input.is_action_just_pressed("ability_%d" % (slot + 1)) and _cooldowns[slot] <= 0.0:
-				request_ability.rpc_id(1, slot)
-		if Input.is_action_just_pressed("ultimate") and ult_charge >= 1.0:
-			request_ultimate.rpc_id(1)
+		_try_fire(intent.get("aim_point", _get_aim_point() if _is_local else global_position))
+	if intent.get("reload", false):
+		request_reload.rpc_id(1)
+	var abilities: Array = intent.get("abilities", [false, false])
+	for slot in 2:
+		if abilities[slot] and _cooldowns[slot] <= 0.0:
+			request_ability.rpc_id(1, slot)
+	if intent.get("ult", false) and ult_charge >= 1.0:
+		request_ultimate.rpc_id(1)
 
 
-func _try_fire() -> void:
+## Other peers' players: glide toward the latest synced state. Big jumps
+## (respawns, teleports) snap.
+func _smooth_remote(delta: float) -> void:
+	if not _net_received:
+		return
+	if global_position.distance_to(sync_pos) > 4.0:
+		global_position = sync_pos
+	else:
+		global_position = global_position.lerp(sync_pos, 1.0 - exp(-NET_SMOOTHING * delta))
+	var t := 1.0 - exp(-NET_SMOOTHING * delta)
+	rotation.y = lerp_angle(rotation.y, sync_yaw, t)
+	camera_pivot.rotation.x = lerpf(camera_pivot.rotation.x, sync_pitch, t)
+
+
+func _try_fire(aim_point: Vector3) -> void:
 	if _fire_cooldown > 0.0 or reloading:
 		return
 	if ammo <= 0:
@@ -222,7 +284,7 @@ func _try_fire() -> void:
 		request_reload.rpc_id(1)
 		return
 	_fire_cooldown = 1.0 / (weapon.fire_rate * fire_rate_mult)
-	request_fire.rpc_id(1, _get_aim_point())
+	request_fire.rpc_id(1, aim_point)
 
 
 ## What the crosshair is pointing at, from the camera.
@@ -246,7 +308,7 @@ func _update_hud(delta: float) -> void:
 	$HUD/Health.text = "HP %d / %d" % [health, hero.max_health]
 	$HUD/Ammo.text = ("RELOADING..." if reloading
 		else "%s  %d / %d" % [weapon.display_name, ammo, weapon.magazine])
-	$HUD/Hero.text = "%s (%s) - Team %s" % [hero.display_name, hero.role, Teams.team_name(team)]
+	$HUD/Hero.text = "%s - %s (%s) - Team %s" % [player_name, hero.display_name, hero.role, Teams.team_name(team)]
 	$HUD/Hero.modulate = Teams.color(team)
 	$HUD/Abilities.text = "[Q] %s  %s      [E] %s  %s      [F] %s  %s" % [
 		hero.ability_q.display_name, _cooldown_text(0),
@@ -287,7 +349,7 @@ func _apply_look() -> void:
 	visor_mat.emission_energy_multiplier = 1.5
 	$Visor.material_override = visor_mat
 	$Visor.position.z = -0.36 * hero.body_scale
-	$NameTag.text = hero.display_name
+	$NameTag.text = "%s\n%s" % [player_name, hero.display_name]
 	$NameTag.modulate = Teams.color(team)
 
 
@@ -537,7 +599,9 @@ func _die(attacker: Node) -> void:
 	reloading = false
 	_reload_id += 1
 	_clear_effects()
-	print("%s eliminated %s" % [attacker.name, name])
+	var match_node := get_tree().get_first_node_in_group("match")
+	if match_node:
+		match_node.announce_kill(attacker, self)
 	var life := life_id
 	await get_tree().create_timer(RESPAWN_TIME).timeout
 	# Skip if we left, or were already respawned (e.g. match restart).
@@ -589,7 +653,7 @@ func ability_used(slot: int, cooldown: float) -> void:
 	var ability: AbilityData = hero.ability_q if slot == 0 else hero.ability_e
 	match ability.kind:
 		AbilityData.Kind.DASH:
-			var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+			var input := _move_input
 			if input == Vector2.ZERO:
 				input = Vector2(0, -1)
 			var dir := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized()

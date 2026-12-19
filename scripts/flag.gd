@@ -18,6 +18,8 @@ var state := State.HOME
 var carrier_id := 0
 var return_left := 0.0
 var home_position: Vector3
+## Synced position; clients glide toward it (snapping on big jumps).
+var sync_pos := Vector3.ZERO
 
 var _carrier_life := 0
 var _last_carrier_pos := Vector3.ZERO
@@ -25,6 +27,7 @@ var _last_carrier_pos := Vector3.ZERO
 
 func _ready() -> void:
 	home_position = global_position
+	sync_pos = position
 	$Base.top_level = true
 	$Base.global_position = home_position
 	var mat := StandardMaterial3D.new()
@@ -36,9 +39,15 @@ func _ready() -> void:
 	$Base.material_override = mat
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	visible = active
 	$Base.visible = active
+	if multiplayer.is_server():
+		sync_pos = position
+	elif position.distance_to(sync_pos) > 5.0:
+		position = sync_pos
+	else:
+		position = position.lerp(sync_pos, 1.0 - exp(-15.0 * delta))
 
 
 func reset(on: bool) -> void:
@@ -75,7 +84,7 @@ func tick(delta: float, players: Array) -> void:
 		State.DROPPED:
 			return_left -= delta
 			if return_left <= 0.0:
-				print("%s flag returned" % Teams.team_name(team))
+				_announce("%s returned home" % _label())
 				return_home()
 				return
 			_check_touch(players)
@@ -92,10 +101,10 @@ func _check_touch(players: Array) -> void:
 			carrier_id = str(p.name).to_int()
 			_carrier_life = p.life_id
 			_last_carrier_pos = p.global_position
-			print("%s took the %s flag" % [p.name, Teams.team_name(team)])
+			_announce("%s took the %s" % [_who(p), _label()])
 			return
 		if state == State.DROPPED:
-			print("%s returned the %s flag" % [p.name, Teams.team_name(team)])
+			_announce("%s returned the %s" % [_who(p), _label()])
 			return_home()
 			return
 
@@ -109,7 +118,19 @@ func _drop() -> void:
 	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 50.0, 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	global_position = hit.position if hit else _last_carrier_pos
-	print("%s flag dropped" % Teams.team_name(team))
+	_announce("%s dropped" % _label())
+
+
+func _label() -> String:
+	return Teams.bbcode(team, Teams.team_name(team) + " flag")
+
+
+func _who(p: Node) -> String:
+	return get_tree().get_first_node_in_group("match").who(p)
+
+
+func _announce(text: String) -> void:
+	get_tree().get_first_node_in_group("match").announce(text)
 
 
 func status_text() -> String:

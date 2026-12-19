@@ -57,7 +57,8 @@ func tick(delta: float, players: Array) -> int:
 		if progress >= 1.0 - 0.0001:
 			owner_team = present
 			progress = 0.0
-			print("%s captured the point" % Teams.team_name(present))
+			get_tree().get_first_node_in_group("match").announce(
+				Teams.bbcode(present, Teams.team_name(present)) + " captured the point")
 	if progress <= 0.0 and present != capture_team:
 		capture_team = -1
 	return -1 if contested else owner_team
