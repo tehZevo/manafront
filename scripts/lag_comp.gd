@@ -56,9 +56,9 @@ static func trace(shooter: Node3D, from: Vector3, to: Vector3, tick: float) -> D
 
 ## Barrier rectangle, relative to its owner's feet and facing.
 const BARRIER_FORWARD := 1.0
-const BARRIER_CENTER_Y := 1.1
-const BARRIER_HALF_WIDTH := 1.3
-const BARRIER_HALF_HEIGHT := 1.2
+const BARRIER_CENTER_Y := 1.7
+const BARRIER_HALF_WIDTH := 2.7
+const BARRIER_HALF_HEIGHT := 1.8
 
 
 ## Distance along a ray (unit `dir`) to the barrier of a player standing at
