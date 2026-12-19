@@ -153,7 +153,7 @@ func _face(point: Vector3) -> void:
 		rotation.y = atan2(-d.x, -d.z)
 
 
-func _target_valid(t: Node3D) -> bool:
+func _target_valid(t) -> bool: # untyped: t may be a freed object
 	if not is_instance_valid(t) or not t.alive or t.team == team:
 		return false
 	if t is Structure and not t.is_vulnerable():

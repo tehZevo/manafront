@@ -12,11 +12,11 @@ const MODE_IDS := ["koth", "ctf", "siege"]
 const MODE_HINTS := [
 	"Hold the center point to score. First to 60 wins.",
 	"Grab the enemy flag and bring it to yours. First to 3 captures wins.",
-	"Push with your minions. Destroy both towers, then the enemy base.",
+	"Push with your minions. Destroy both towers, then both base turrets, then the base.",
 ]
 ## KOTH: seconds of holding the point. CTF: flag captures.
-## Siege: enemy structures destroyed (the base is the 3rd and always last).
-const SCORE_TARGET := [60.0, 3.0, 3.0]
+## Siege: enemy structures destroyed (2 towers, 2 turrets, then the base last).
+const SCORE_TARGET := [60.0, 3.0, 5.0]
 const TIME_LIMIT := [300.0, 480.0, 900.0]
 const END_SCREEN_TIME := 8.0
 const CTF_CAPTURE_RADIUS := 2.0
@@ -296,6 +296,6 @@ func _siege_status(team: int) -> String:
 	var parts: PackedStringArray = []
 	for st in arena.structures():
 		if st.team == team:
-			parts.append("%s %s" % [st.display_name.get_slice(" ", 0),
+			parts.append("%s %s" % [st.display_name,
 				"X" if not st.alive else "%d%%" % (st.health * 100 / st.max_health)])
 	return Teams.bbcode(team, Teams.team_name(team) + ": " + "  ".join(parts))

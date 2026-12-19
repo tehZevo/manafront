@@ -5,11 +5,12 @@ extends StaticBody3D
 ## Towers and bases fire a continuous laser at the closest enemy (hero or
 ## minion) in range and in sight, dealing attack_dps damage per second.
 ##
-## A team's structures must fall in order: outer tower (order 0), inner tower
-## (1), then base (2). Until the previous one is down, a structure is shielded.
+## Each team has two outer towers (order 0, never shielded), two base turrets
+## (order 1, shielded while either outer tower stands) and the base (order 2,
+## shielded while either base turret stands).
 
 @export var team := 0
-## 0 = outer tower, 1 = inner tower, 2 = base.
+## 0 = outer tower, 1 = base turret, 2 = base.
 @export var order := 0
 @export var display_name := "Tower"
 @export var max_health := 2500
@@ -158,7 +159,7 @@ func _set_target(t: Node3D) -> void:
 	beam_target = str(t.get_path()) if t else ""
 
 
-func _target_valid(t: Node3D) -> bool:
+func _target_valid(t) -> bool: # untyped: t may be a freed object
 	return is_instance_valid(t) and t.alive and t.team != team \
 		and global_position.distance_to(t.global_position) <= attack_range \
 		and _clear_line(_aim_point(t))

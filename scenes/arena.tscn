@@ -553,32 +553,60 @@ material = SubResource("Mat_cover")
 
 [node name="Structures" type="Node3D" parent="Siege"]
 
-[node name="EmberOuter" type="StaticBody3D" parent="Siege/Structures"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 194, 0, 24)
+[node name="EmberTowerW" type="StaticBody3D" parent="Siege/Structures"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 194, 0, 28)
 script = ExtResource("4_structure")
 team = 0
 order = 0
-display_name = "Outer Tower"
-max_health = 6000
+display_name = "Tower W"
+max_health = 1500
 size = Vector3(3, 6, 3)
 attack_range = 16.0
 attack_dps = 40.0
 
-[node name="Sync" type="MultiplayerSynchronizer" parent="Siege/Structures/EmberOuter"]
+[node name="Sync" type="MultiplayerSynchronizer" parent="Siege/Structures/EmberTowerW"]
 replication_config = SubResource("Sync_structure")
 
-[node name="EmberInner" type="StaticBody3D" parent="Siege/Structures"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 206, 0, 44)
+[node name="EmberTowerE" type="StaticBody3D" parent="Siege/Structures"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 206, 0, 28)
+script = ExtResource("4_structure")
+team = 0
+order = 0
+display_name = "Tower E"
+max_health = 1500
+size = Vector3(3, 6, 3)
+attack_range = 16.0
+attack_dps = 40.0
+
+[node name="Sync" type="MultiplayerSynchronizer" parent="Siege/Structures/EmberTowerE"]
+replication_config = SubResource("Sync_structure")
+
+[node name="EmberTurretW" type="StaticBody3D" parent="Siege/Structures"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 195, 0, 53)
 script = ExtResource("4_structure")
 team = 0
 order = 1
-display_name = "Inner Tower"
-max_health = 7000
-size = Vector3(3, 6, 3)
-attack_range = 16.0
-attack_dps = 48.0
+display_name = "Turret W"
+max_health = 1000
+size = Vector3(2, 4, 2)
+attack_range = 14.0
+attack_dps = 30.0
 
-[node name="Sync" type="MultiplayerSynchronizer" parent="Siege/Structures/EmberInner"]
+[node name="Sync" type="MultiplayerSynchronizer" parent="Siege/Structures/EmberTurretW"]
+replication_config = SubResource("Sync_structure")
+
+[node name="EmberTurretE" type="StaticBody3D" parent="Siege/Structures"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 205, 0, 53)
+script = ExtResource("4_structure")
+team = 0
+order = 1
+display_name = "Turret E"
+max_health = 1000
+size = Vector3(2, 4, 2)
+attack_range = 14.0
+attack_dps = 30.0
+
+[node name="Sync" type="MultiplayerSynchronizer" parent="Siege/Structures/EmberTurretE"]
 replication_config = SubResource("Sync_structure")
 
 [node name="EmberBase" type="StaticBody3D" parent="Siege/Structures"]
@@ -587,7 +615,7 @@ script = ExtResource("4_structure")
 team = 0
 order = 2
 display_name = "Base"
-max_health = 10000
+max_health = 2500
 size = Vector3(6, 4, 6)
 attack_range = 18.0
 attack_dps = 65.0
@@ -595,32 +623,60 @@ attack_dps = 65.0
 [node name="Sync" type="MultiplayerSynchronizer" parent="Siege/Structures/EmberBase"]
 replication_config = SubResource("Sync_structure")
 
-[node name="TideOuter" type="StaticBody3D" parent="Siege/Structures"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 206, 0, -24)
+[node name="TideTowerW" type="StaticBody3D" parent="Siege/Structures"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 206, 0, -28)
 script = ExtResource("4_structure")
 team = 1
 order = 0
-display_name = "Outer Tower"
-max_health = 6000
+display_name = "Tower W"
+max_health = 1500
 size = Vector3(3, 6, 3)
 attack_range = 16.0
 attack_dps = 40.0
 
-[node name="Sync" type="MultiplayerSynchronizer" parent="Siege/Structures/TideOuter"]
+[node name="Sync" type="MultiplayerSynchronizer" parent="Siege/Structures/TideTowerW"]
 replication_config = SubResource("Sync_structure")
 
-[node name="TideInner" type="StaticBody3D" parent="Siege/Structures"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 194, 0, -44)
+[node name="TideTowerE" type="StaticBody3D" parent="Siege/Structures"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 194, 0, -28)
+script = ExtResource("4_structure")
+team = 1
+order = 0
+display_name = "Tower E"
+max_health = 1500
+size = Vector3(3, 6, 3)
+attack_range = 16.0
+attack_dps = 40.0
+
+[node name="Sync" type="MultiplayerSynchronizer" parent="Siege/Structures/TideTowerE"]
+replication_config = SubResource("Sync_structure")
+
+[node name="TideTurretW" type="StaticBody3D" parent="Siege/Structures"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 205, 0, -53)
 script = ExtResource("4_structure")
 team = 1
 order = 1
-display_name = "Inner Tower"
-max_health = 7000
-size = Vector3(3, 6, 3)
-attack_range = 16.0
-attack_dps = 48.0
+display_name = "Turret W"
+max_health = 1000
+size = Vector3(2, 4, 2)
+attack_range = 14.0
+attack_dps = 30.0
 
-[node name="Sync" type="MultiplayerSynchronizer" parent="Siege/Structures/TideInner"]
+[node name="Sync" type="MultiplayerSynchronizer" parent="Siege/Structures/TideTurretW"]
+replication_config = SubResource("Sync_structure")
+
+[node name="TideTurretE" type="StaticBody3D" parent="Siege/Structures"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 195, 0, -53)
+script = ExtResource("4_structure")
+team = 1
+order = 1
+display_name = "Turret E"
+max_health = 1000
+size = Vector3(2, 4, 2)
+attack_range = 14.0
+attack_dps = 30.0
+
+[node name="Sync" type="MultiplayerSynchronizer" parent="Siege/Structures/TideTurretE"]
 replication_config = SubResource("Sync_structure")
 
 [node name="TideBase" type="StaticBody3D" parent="Siege/Structures"]
@@ -629,7 +685,7 @@ script = ExtResource("4_structure")
 team = 1
 order = 2
 display_name = "Base"
-max_health = 10000
+max_health = 2500
 size = Vector3(6, 4, 6)
 attack_range = 18.0
 attack_dps = 65.0

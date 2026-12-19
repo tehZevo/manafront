@@ -95,7 +95,7 @@ func think(delta: float) -> Dictionary:
 
 # --- Targets ----------------------------------------------------------------
 
-func _valid(t: Node3D) -> bool:
+func _valid(t) -> bool: # untyped: t may be a freed object
 	if not is_instance_valid(t) or not t.alive or t.team == player.team:
 		return false
 	return not (t is Structure and not t.is_vulnerable())
