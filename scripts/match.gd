@@ -37,7 +37,7 @@ var winner := -1
 var wave_in := 0.0
 
 ## Server: seconds of countdown before each match (0 = start right away).
-var preround_time := 10.0
+var preround_time := 3.0
 
 var _minion_count := 0
 var _last_countdown := -1

@@ -7,7 +7,7 @@ extends Node
 ##   --join <address>  connect to a server
 ##   --mode koth|ctf|siege  starting game mode when hosting (default koth)
 ##   --port <n>        port to host on / connect to (default 24680)
-##   --preround <s>    seconds of countdown before each match (default 10)
+##   --preround <s>    seconds of countdown before each match (default 3)
 ##   --no-bots         don't fill empty slots with AI heroes
 ##
 ## Teams are 6v6: when hosting, bots fill every slot humans aren't using and

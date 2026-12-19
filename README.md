@@ -66,7 +66,7 @@ second. Sprocket needs 2000 points; Bulwark and Thistle need 1500. Charge is kep
 
 ## Game modes
 
-Matches rotate KOTH → CTF → Siege. Each starts with a 10-second pre-round showing the mode's name and goal,
+Matches rotate KOTH → CTF → Siege. Each starts with a 3-second pre-round showing the mode's name and goal,
 with a beep on the last three seconds. You can look around and swap heroes but can't move, shoot or use abilities
 (change the length with `--preround <seconds>`). The end screen shows for 8 seconds, then the next mode starts.
 
