@@ -38,7 +38,7 @@ const RESPAWN_TIME := 5.0
 const EYE_HEIGHT := 1.55
 const HIT_MASK := 0b11 # world + players/minions
 ## Heroes do reduced damage to towers and bases; minions do the real pushing.
-const STRUCTURE_DAMAGE_MULT := 0.5
+const STRUCTURE_DAMAGE_MULT := 1.0
 ## Ult charge points gained per second just for being alive.
 const ULT_PASSIVE_PER_SEC := 5.0
 

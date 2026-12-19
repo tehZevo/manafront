@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 display_name = "Scatter Cannon"
-damage = 9
+damage = 5
 fire_rate = 1.25
 magazine = 6
 reload_time = 2.2

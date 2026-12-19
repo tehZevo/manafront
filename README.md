@@ -67,7 +67,7 @@ There's no sprint; base move speeds are about 12% higher instead. To give a hero
 `ability_alt` in its hero file (that hero then loses aim down sights).
 
 **Ult charge:** 1 point per damage dealt (to heroes, minions, or buildings) or health healed, plus 5 points per
-second. Sprocket needs 2000 points; Bulwark and Thistle need 1500. Charge is kept through death but lost on hero swap.
+second. Sprocket needs 1000 points, Bulwark 750 and Thistle 1250. Charge is kept through death but lost on hero swap.
 
 ## Game modes
 
@@ -85,7 +85,7 @@ with a beep on the last three seconds. You can look around and swap heroes but c
   laser onto the closest enemy (hero or minion) in range and in sight: 40 / 48 / 65 damage per second for outer
   tower / inner tower / base. Minion waves (6 per team) spawn every 25s, walk the lane, and
   fight the nearest enemy: minions first, then buildings, then heroes. Kill the enemy wave to push your own minions
-  forward. Heroes deal half damage to buildings. Destroying the enemy base wins. At the 15-minute limit, more
+  forward. Destroying the enemy base wins. At the 15-minute limit, more
   buildings destroyed wins, then more total building health.
 
 ## AI heroes

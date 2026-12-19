@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 display_name = "Spark Rifle"
-damage = 20
+damage = 10
 fire_rate = 9.0
 magazine = 30
 reload_time = 1.6

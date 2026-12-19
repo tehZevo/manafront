@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 display_name = "Thorn Pistol"
-damage = 28
+damage = 14
 fire_rate = 4.0
 magazine = 14
 reload_time = 1.4

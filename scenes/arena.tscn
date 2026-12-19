@@ -102,17 +102,17 @@ shadow_enabled = true
 [node name="Floor" type="CSGBox3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
 use_collision = true
-size = Vector3(60, 1, 60)
+size = Vector3(60, 1, 98)
 material = SubResource("Mat_floor")
 
 [node name="WallN" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -30.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -49.5)
 use_collision = true
 size = Vector3(62, 4, 1)
 material = SubResource("Mat_wall")
 
 [node name="WallS" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 30.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 49.5)
 use_collision = true
 size = Vector3(62, 4, 1)
 material = SubResource("Mat_wall")
@@ -120,13 +120,13 @@ material = SubResource("Mat_wall")
 [node name="WallE" type="CSGBox3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30.5, 2, 0)
 use_collision = true
-size = Vector3(1, 4, 60)
+size = Vector3(1, 4, 99)
 material = SubResource("Mat_wall")
 
 [node name="WallW" type="CSGBox3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30.5, 2, 0)
 use_collision = true
-size = Vector3(1, 4, 60)
+size = Vector3(1, 4, 99)
 material = SubResource("Mat_wall")
 
 [node name="CenterPoint" type="CSGBox3D" parent="."]
@@ -184,61 +184,61 @@ size = Vector3(6, 3, 1)
 material = SubResource("Mat_cover")
 
 [node name="Tower1" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 2.5, 20)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 2.5, 29)
 use_collision = true
 size = Vector3(3, 5, 3)
 material = SubResource("Mat_wall")
 
 [node name="Tower2" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 2.5, -20)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 2.5, -29)
 use_collision = true
 size = Vector3(3, 5, 3)
 material = SubResource("Mat_wall")
 
 [node name="SpawnScreen" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 21)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 30.9)
 use_collision = true
-size = Vector3(12, 3, 1)
+size = Vector3(18, 3, 1)
 material = SubResource("Mat_cover")
 
 [node name="SpawnScreenMirror" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -21)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -30.9)
 use_collision = true
-size = Vector3(12, 3, 1)
+size = Vector3(18, 3, 1)
 material = SubResource("Mat_cover")
 
 [node name="FlagWallA" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 1.5, 16)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 1.5, 21.4)
 use_collision = true
 size = Vector3(7, 3, 1)
 material = SubResource("Mat_cover")
 
 [node name="FlagWallAMirror" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 1.5, -16)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 1.5, -21.4)
 use_collision = true
 size = Vector3(7, 3, 1)
 material = SubResource("Mat_cover")
 
 [node name="FlagWallB" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 1.5, 22)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 1.5, 32.8)
 use_collision = true
 size = Vector3(1, 3, 5)
 material = SubResource("Mat_cover")
 
 [node name="FlagWallBMirror" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 1.5, -22)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 1.5, -32.8)
 use_collision = true
 size = Vector3(1, 3, 5)
 material = SubResource("Mat_cover")
 
 [node name="FlankWall" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 1.5, 12)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 1.5, 13.8)
 use_collision = true
 size = Vector3(1, 3, 8)
 material = SubResource("Mat_cover")
 
 [node name="FlankWallMirror" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 1.5, -12)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 1.5, -13.8)
 use_collision = true
 size = Vector3(1, 3, 8)
 material = SubResource("Mat_cover")
@@ -268,15 +268,63 @@ size = Vector3(4, 3, 4)
 material = SubResource("Mat_cover")
 
 [node name="LowWall" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.6, -15)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.6, -19.5)
 use_collision = true
 size = Vector3(5, 1.2, 1)
 material = SubResource("Mat_cover")
 
 [node name="LowWallMirror" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0.6, 15)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0.6, 19.5)
 use_collision = true
 size = Vector3(5, 1.2, 1)
+material = SubResource("Mat_cover")
+
+[node name="MidWallW" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1.5, 22)
+use_collision = true
+size = Vector3(5, 3, 1)
+material = SubResource("Mat_cover")
+
+[node name="MidWallWMirror" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1.5, -22)
+use_collision = true
+size = Vector3(5, 3, 1)
+material = SubResource("Mat_cover")
+
+[node name="MidWallE" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 1.5, 25)
+use_collision = true
+size = Vector3(1, 3, 5)
+material = SubResource("Mat_cover")
+
+[node name="MidWallEMirror" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 1.5, -25)
+use_collision = true
+size = Vector3(1, 3, 5)
+material = SubResource("Mat_cover")
+
+[node name="SideBlock" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 1.5, 14)
+use_collision = true
+size = Vector3(3, 3, 3)
+material = SubResource("Mat_cover")
+
+[node name="SideBlockMirror" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 1.5, -14)
+use_collision = true
+size = Vector3(3, 3, 3)
+material = SubResource("Mat_cover")
+
+[node name="LaneWall" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17, 1.5, 36)
+use_collision = true
+size = Vector3(5, 3, 1)
+material = SubResource("Mat_cover")
+
+[node name="LaneWallMirror" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -17, 1.5, -36)
+use_collision = true
+size = Vector3(5, 3, 1)
 material = SubResource("Mat_cover")
 
 [node name="KothPoint" type="Node3D" parent="."]
@@ -291,11 +339,11 @@ mesh = SubResource("Mesh_zone")
 replication_config = SubResource("Sync_koth")
 
 [node name="FlagEmber" parent="." instance=ExtResource("3_flag")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 0, 22)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 0, 32.8)
 team = 0
 
 [node name="FlagTide" parent="." instance=ExtResource("3_flag")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 0, -22)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 0, -32.8)
 team = 1
 
 [node name="SpawnPoints" type="Node3D" parent="."]
@@ -303,42 +351,42 @@ team = 1
 [node name="Team0" type="Node3D" parent="SpawnPoints"]
 
 [node name="Spawn1" type="Marker3D" parent="SpawnPoints/Team0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0.2, 27)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0.2, 42.3)
 
 [node name="Spawn2" type="Marker3D" parent="SpawnPoints/Team0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0.2, 27)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0.2, 42.3)
 
 [node name="Spawn3" type="Marker3D" parent="SpawnPoints/Team0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.2, 27)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.2, 42.3)
 
 [node name="Spawn4" type="Marker3D" parent="SpawnPoints/Team0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.2, 27)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.2, 42.3)
 
 [node name="Spawn5" type="Marker3D" parent="SpawnPoints/Team0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.2, 27)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.2, 42.3)
 
 [node name="Spawn6" type="Marker3D" parent="SpawnPoints/Team0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.2, 27)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.2, 42.3)
 
 [node name="Team1" type="Node3D" parent="SpawnPoints"]
 
 [node name="Spawn1" type="Marker3D" parent="SpawnPoints/Team1"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0.2, -27)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0.2, -42.3)
 
 [node name="Spawn2" type="Marker3D" parent="SpawnPoints/Team1"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0.2, -27)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0.2, -42.3)
 
 [node name="Spawn3" type="Marker3D" parent="SpawnPoints/Team1"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.2, -27)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.2, -42.3)
 
 [node name="Spawn4" type="Marker3D" parent="SpawnPoints/Team1"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.2, -27)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.2, -42.3)
 
 [node name="Spawn5" type="Marker3D" parent="SpawnPoints/Team1"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.2, -27)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.2, -42.3)
 
 [node name="Spawn6" type="Marker3D" parent="SpawnPoints/Team1"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.2, -27)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.2, -42.3)
 
 [node name="Siege" type="Node3D" parent="."]
 

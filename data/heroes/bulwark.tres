@@ -57,4 +57,4 @@ ability_shift = SubResource("ability_shift")
 ability_e = SubResource("ability_e")
 ability_alt = SubResource("ability_alt")
 ability_ult = SubResource("ability_ult")
-ult_cost = 1500.0
+ult_cost = 750.0

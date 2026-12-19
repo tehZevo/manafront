@@ -46,4 +46,4 @@ weapon = ExtResource("3")
 ability_shift = SubResource("ability_e")
 ability_e = SubResource("ability_shift")
 ability_ult = SubResource("ability_ult")
-ult_cost = 1500.0
+ult_cost = 1250.0
