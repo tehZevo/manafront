@@ -854,7 +854,9 @@ func confirm_hit(killed: bool) -> void:
 		return
 	_hit_marker_time = 0.15
 	$HUD/HitMarker.modulate = Color.RED if killed else Color.WHITE
-	Sfx.play("kill" if killed else "hit", -6.0 if killed else -10.0)
+	Sfx.play("hit", -5.0, 0.05)
+	if killed:
+		Sfx.play("kill", -3.0)
 
 
 ## Server told the owner an ability went off: start the cooldown display.
