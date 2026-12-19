@@ -2,6 +2,27 @@
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/arena.tscn" id="2_arena"]
+[ext_resource type="Script" path="res://scripts/match.gd" id="3_match"]
+
+[sub_resource type="SceneReplicationConfig" id="Sync_match"]
+properties/0/path = NodePath(".:mode")
+properties/0/spawn = true
+properties/0/replication_mode = 1
+properties/1/path = NodePath(".:phase")
+properties/1/spawn = true
+properties/1/replication_mode = 1
+properties/2/path = NodePath(".:score_0")
+properties/2/spawn = true
+properties/2/replication_mode = 1
+properties/3/path = NodePath(".:score_1")
+properties/3/spawn = true
+properties/3/replication_mode = 1
+properties/4/path = NodePath(".:time_left")
+properties/4/spawn = true
+properties/4/replication_mode = 1
+properties/5/path = NodePath(".:winner")
+properties/5/spawn = true
+properties/5/replication_mode = 1
 
 [node name="Main" type="Node"]
 script = ExtResource("1_script")
@@ -13,6 +34,70 @@ script = ExtResource("1_script")
 [node name="PlayerSpawner" type="MultiplayerSpawner" parent="."]
 _spawnable_scenes = PackedStringArray("res://scenes/player.tscn")
 spawn_path = NodePath("../Players")
+
+[node name="Match" type="Node" parent="."]
+script = ExtResource("3_match")
+
+[node name="Sync" type="MultiplayerSynchronizer" parent="Match"]
+replication_config = SubResource("Sync_match")
+
+[node name="HUD" type="CanvasLayer" parent="Match"]
+
+[node name="Mode" type="Label" parent="Match/HUD"]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -300.0
+offset_top = 12.0
+offset_right = 300.0
+offset_bottom = 44.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 22
+text = "Mode"
+horizontal_alignment = 1
+
+[node name="Score" type="RichTextLabel" parent="Match/HUD"]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -400.0
+offset_top = 44.0
+offset_right = 400.0
+offset_bottom = 84.0
+grow_horizontal = 2
+theme_override_font_sizes/normal_font_size = 28
+bbcode_enabled = true
+scroll_active = false
+
+[node name="Objective" type="RichTextLabel" parent="Match/HUD"]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -500.0
+offset_top = 84.0
+offset_right = 500.0
+offset_bottom = 114.0
+grow_horizontal = 2
+theme_override_font_sizes/normal_font_size = 20
+bbcode_enabled = true
+scroll_active = false
+
+[node name="Banner" type="RichTextLabel" parent="Match/HUD"]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -500.0
+offset_top = -140.0
+offset_right = 500.0
+offset_bottom = -60.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/normal_font_size = 64
+bbcode_enabled = true
+scroll_active = false
 
 [node name="MenuCamera" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.819, -0.574, 0, 0.574, 0.819, 0, 25, 35)
@@ -54,6 +139,16 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "127.0.0.1"
 placeholder_text = "Server address"
+
+[node name="ModeSelect" type="OptionButton" parent="Menu/Center/Panel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+selected = 0
+item_count = 2
+popup/item_0/text = "King of the Hill"
+popup/item_0/id = 0
+popup/item_1/text = "Capture the Flag"
+popup/item_1/id = 1
 
 [node name="Buttons" type="HBoxContainer" parent="Menu/Center/Panel/Margin/VBox"]
 layout_mode = 2

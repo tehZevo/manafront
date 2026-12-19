@@ -19,10 +19,10 @@ Or point `GODOT=/path/to/godot` at any Godot 4.8 binary.
 ```sh
 ./run.sh editor        # open the editor
 ./run.sh               # menu (Host / Join)
-./run.sh host          # listen server, you play too
+./run.sh host [mode]   # listen server, you play too (mode: koth | ctf)
 ./run.sh join [addr]   # join (default 127.0.0.1)
-./run.sh server        # headless dedicated server
-./run.sh duo           # host + client window, for local multiplayer testing
+./run.sh server [mode] # headless dedicated server
+./run.sh duo [mode]    # host + client window, for local multiplayer testing
 ```
 
 Port: UDP 24680.
@@ -38,19 +38,48 @@ Port: UDP 24680.
 | Fire | Left mouse (hold for automatic fire) |
 | Aim down sights | Right mouse (closer camera, zoom, slower movement) |
 | Reload | R (also automatic when empty) |
+| Abilities | Q / E |
+| Swap hero | 1 / 2 / 3 (respawns you at your base) |
 | Release / grab mouse | Esc / click |
+
+## Teams
+
+Ember (orange) vs Tide (blue). New players join the smaller team. There's no friendly fire.
+
+## Heroes
+
+Heroes are data files in `data/heroes/`, weapons are in `data/weapons/`, and ability kinds are listed in `scripts/ability_data.gd`.
+
+| Hero | Role | HP | Weapon | Q | E |
+| --- | --- | --- | --- | --- | --- |
+| Sprocket | Damage | 200 | Spark Rifle (automatic) | Blink Dash | Overcharge (faster firing, 4s) |
+| Bulwark | Tank | 350 | Scatter Cannon (shotgun) | Rocket Leap | Fortify (half damage taken, 4s) |
+| Thistle | Support | 175 | Thorn Pistol | Bloom Pulse (heal 70 nearby) | Tailwind (team speed boost, 4s) |
+
+## Game modes
+
+Matches alternate between the two modes. The end screen shows for 8 seconds, then the next mode starts.
+
+- **King of the Hill:** the gold center platform is the point. Stand on it alone to capture it (6s). The owning team
+  scores 1 point per second while holding it, but not while it's contested. First to 60 wins, with a 5-minute limit.
+- **Capture the Flag:** each team's flag sits in its corner. Grab the enemy flag and bring it to your own flag's
+  base. Your flag must be at home to score. Dropped flags return after 10s, or right away if a teammate touches them.
+  First to 3 wins, with an 8-minute limit.
 
 ## Networking model
 
 - The **owning client** moves its character. Position and rotation sync through `OwnerSync`.
-- The **server** owns health, ammo, reloading, and alive/dead status (`ServerSync`), and runs all hit detection.
-  Clients only request shots and reloads. The server checks ammo and fire rate, then raycasts from the
+- The **server** owns team, hero, health, ammo, status effects, and alive/dead status (`ServerSync`). It runs all hit
+  detection, abilities, and objectives. Clients only request shots, reloads, abilities, and hero swaps. Movement
+  abilities (dash, leap) are applied by the owner once the server approves them. The server checks ammo and fire rate, then raycasts from the
   character's head toward the client's crosshair point.
 - Movement is not cheat-proof yet. That needs server-side movement with client prediction, which comes later.
 
 ## Layout
 
-- `scenes/main.tscn`: menu, networking, player spawner
-- `scenes/arena.tscn`: grey-box test map (CSG) with spawn points
-- `scenes/player.tscn`, `scripts/player.gd`: character, camera, shooting, HUD
-- `data/rifle.tres`: weapon stats (`WeaponStats` resource)
+- `scenes/main.tscn`: menu, networking, player spawner, match HUD
+- `scripts/match.gd`: match flow, scores, timer, mode rotation
+- `scenes/arena.tscn`: grey-box test map (CSG) with team spawns, KOTH point, and flags
+- `scripts/koth_point.gd`, `scenes/flag.tscn`, `scripts/flag.gd`: objectives
+- `scenes/player.tscn`, `scripts/player.gd`: character, camera, shooting, abilities, HUD
+- `data/`: heroes and weapons (`HeroData`, `WeaponStats`, `AbilityData` resources)

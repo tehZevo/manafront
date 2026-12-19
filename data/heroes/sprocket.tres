@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="HeroData" format=3]
+
+[ext_resource type="Script" path="res://scripts/hero_data.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/ability_data.gd" id="2"]
+[ext_resource type="Resource" path="res://data/weapons/spark_rifle.tres" id="3"]
+
+[sub_resource type="Resource" id="ability_q"]
+script = ExtResource("2")
+display_name = "Blink Dash"
+kind = 0
+cooldown = 5.0
+duration = 0.18
+power = 22.0
+vertical = 0.0
+radius = 0.0
+
+[sub_resource type="Resource" id="ability_e"]
+script = ExtResource("2")
+display_name = "Overcharge"
+kind = 2
+cooldown = 12.0
+duration = 4.0
+power = 1.6
+vertical = 0.0
+radius = 0.0
+
+[resource]
+script = ExtResource("1")
+display_name = "Sprocket"
+role = "Damage"
+accent_color = Color(1, 0.9, 0.2, 1)
+max_health = 200
+move_speed = 5.4
+body_scale = 1.0
+weapon = ExtResource("3")
+ability_q = SubResource("ability_q")
+ability_e = SubResource("ability_e")

@@ -1,14 +1,14 @@
 class_name Player
 extends CharacterBody3D
-## Third-person shooter character.
+## Third-person hero character.
 ##
 ## Networking split:
 ## - The owning peer moves the character (position/rotation sync via OwnerSync).
-## - The server owns health, ammo, reloading and alive (ServerSync), and does all
-##   hit detection. Clients only *request* shots and reloads.
+## - The server owns team, hero, health, ammo, status effects and alive
+##   (ServerSync), and does all hit detection and ability effects. Clients only
+##   *request* shots, reloads, abilities and hero swaps.
 
-const WALK_SPEED := 5.0
-const SPRINT_SPEED := 8.0
+const SPRINT_MULT := 1.55
 const ADS_SPEED_MULT := 0.55
 const JUMP_VELOCITY := 5.5
 const GROUND_ACCEL := 14.0
@@ -25,28 +25,54 @@ const ADS_FOV := 50.0
 const SPRINT_FOV := 76.0
 const CAMERA_LERP := 12.0
 
-const MAX_HEALTH := 200
 const RESPAWN_TIME := 3.0
 const EYE_HEIGHT := 1.55
 const HIT_MASK := 0b11 # world + players
-
-@export var weapon: WeaponStats
 
 # Synced from the owner.
 var sprinting := false
 
 # Synced from the server.
-var health := MAX_HEALTH
+var team := -1:
+	set(value):
+		team = value
+		_apply_look()
+var hero_index := 0:
+	set(value):
+		hero_index = value
+		_apply_look()
+var health := 200
 var ammo := 0
 var reloading := false
 var alive := true:
 	set = _set_alive
+var fire_rate_mult := 1.0
+var haste_mult := 1.0
+var fortified := false:
+	set(value):
+		fortified = value
+		var shield := get_node_or_null("Shield")
+		if shield:
+			shield.visible = value
+
+## Server only: bumps on every respawn so objectives can tell a "new life".
+var life_id := 0
 
 var aiming := false
 var _fire_cooldown := 0.0
 var _hit_marker_time := 0.0
+var _dash_time := 0.0
+var _cooldowns := [0.0, 0.0] # owner-side display of Q/E cooldowns
+
+# Server-side bookkeeping.
 var _last_server_shot_ms := -100000
 var _reload_id := 0
+var _ability_ready_ms := [0, 0]
+var _damage_mult := 1.0
+var _overcharge_end_ms := 0
+var _fortify_end_ms := 0
+var _haste_end_ms := 0
+
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 @onready var camera_pivot: Node3D = $CameraPivot
@@ -54,10 +80,15 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 @onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
 @onready var gun: Node3D = $Gun
 @onready var hud: CanvasLayer = $HUD
-@onready var health_label: Label = $HUD/Health
-@onready var ammo_label: Label = $HUD/Ammo
-@onready var status_label: Label = $HUD/Status
-@onready var hit_marker: Label = $HUD/HitMarker
+
+
+var hero: HeroData:
+	get:
+		return Heroes.LIST[hero_index]
+
+var weapon: WeaponStats:
+	get:
+		return hero.weapon
 
 
 func _enter_tree() -> void:
@@ -67,14 +98,24 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
-	ammo = weapon.magazine
+	add_to_group("players")
+	if multiplayer.is_server():
+		health = hero.max_health
+		ammo = weapon.magazine
 	spring_arm.add_excluded_object(get_rid())
 	var is_local := is_multiplayer_authority()
 	camera.current = is_local
 	hud.visible = is_local
+	$NameTag.visible = not is_local
+	$Shield.visible = fortified
+	_apply_look()
 	if is_local:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	print("[peer %d] player %s ready" % [multiplayer.get_unique_id(), name])
+
+
+func is_ally(other: Player) -> bool:
+	return other.team == team and team != -1
 
 
 # --- Owner-side input -------------------------------------------------------
@@ -94,11 +135,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		_fire_cooldown = 0.25 # don't shoot with the click that grabbed the mouse
 		get_viewport().set_input_as_handled()
+	elif captured:
+		for i in Heroes.LIST.size():
+			if event.is_action_pressed("hero_%d" % (i + 1)):
+				request_hero.rpc_id(1, i)
 
 
 func _physics_process(delta: float) -> void:
+	if multiplayer.is_server():
+		_update_effects()
 	if not is_multiplayer_authority():
 		return
+	for i in 2:
+		_cooldowns[i] = maxf(_cooldowns[i] - delta, 0.0)
 	_update_hud(delta)
 	if not alive:
 		return
@@ -117,14 +166,20 @@ func _physics_process(delta: float) -> void:
 	elif captured and Input.is_action_just_pressed("jump"):
 		velocity.y = JUMP_VELOCITY
 
-	var speed := SPRINT_SPEED if sprinting else WALK_SPEED
-	if aiming:
-		speed *= ADS_SPEED_MULT
-	var target := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized() * speed
-	var accel := GROUND_ACCEL if is_on_floor() else AIR_ACCEL
-	var t := 1.0 - exp(-accel * delta)
-	velocity.x = lerpf(velocity.x, target.x, t)
-	velocity.z = lerpf(velocity.z, target.z, t)
+	_dash_time -= delta
+	if _dash_time <= 0.0:
+		var speed := hero.move_speed * haste_mult
+		if sprinting:
+			speed *= SPRINT_MULT
+		if aiming:
+			speed *= ADS_SPEED_MULT
+		var target := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized() * speed
+		# In the air, only steer when there's input so leaps keep their momentum.
+		if is_on_floor() or input != Vector2.ZERO:
+			var accel := GROUND_ACCEL if is_on_floor() else AIR_ACCEL
+			var t := 1.0 - exp(-accel * delta)
+			velocity.x = lerpf(velocity.x, target.x, t)
+			velocity.z = lerpf(velocity.z, target.z, t)
 	move_and_slide()
 
 	_update_camera(delta)
@@ -132,8 +187,12 @@ func _physics_process(delta: float) -> void:
 	_fire_cooldown -= delta
 	if firing:
 		_try_fire()
-	if captured and Input.is_action_just_pressed("reload"):
-		request_reload.rpc_id(1)
+	if captured:
+		if Input.is_action_just_pressed("reload"):
+			request_reload.rpc_id(1)
+		for slot in 2:
+			if Input.is_action_just_pressed("ability_%d" % (slot + 1)) and _cooldowns[slot] <= 0.0:
+				request_ability.rpc_id(1, slot)
 
 
 func _try_fire() -> void:
@@ -143,7 +202,7 @@ func _try_fire() -> void:
 		_fire_cooldown = 0.25
 		request_reload.rpc_id(1)
 		return
-	_fire_cooldown = 1.0 / weapon.fire_rate
+	_fire_cooldown = 1.0 / (weapon.fire_rate * fire_rate_mult)
 	request_fire.rpc_id(1, _get_aim_point())
 
 
@@ -165,11 +224,50 @@ func _update_camera(delta: float) -> void:
 
 
 func _update_hud(delta: float) -> void:
-	health_label.text = "HP %d / %d" % [health, MAX_HEALTH]
-	ammo_label.text = "RELOADING..." if reloading else "%d / %d" % [ammo, weapon.magazine]
-	status_label.visible = not alive
+	$HUD/Health.text = "HP %d / %d" % [health, hero.max_health]
+	$HUD/Ammo.text = ("RELOADING..." if reloading
+		else "%s  %d / %d" % [weapon.display_name, ammo, weapon.magazine])
+	$HUD/Hero.text = "%s (%s) - Team %s" % [hero.display_name, hero.role, Teams.team_name(team)]
+	$HUD/Hero.modulate = Teams.color(team)
+	$HUD/Abilities.text = "[Q] %s  %s      [E] %s  %s" % [
+		hero.ability_q.display_name, _cooldown_text(0),
+		hero.ability_e.display_name, _cooldown_text(1)]
+	var effects: PackedStringArray = []
+	if fire_rate_mult > 1.0:
+		effects.append("OVERCHARGED")
+	if fortified:
+		effects.append("FORTIFIED")
+	if haste_mult > 1.0:
+		effects.append("HASTED")
+	$HUD/Effects.text = "  ".join(effects)
+	$HUD/Status.visible = not alive
 	_hit_marker_time -= delta
-	hit_marker.visible = _hit_marker_time > 0.0
+	$HUD/HitMarker.visible = _hit_marker_time > 0.0
+
+
+func _cooldown_text(slot: int) -> String:
+	return "READY" if _cooldowns[slot] <= 0.0 else "%.0fs" % ceilf(_cooldowns[slot])
+
+
+# --- Look -------------------------------------------------------------------
+
+func _apply_look() -> void:
+	if not is_node_ready():
+		return
+	var body_mat := StandardMaterial3D.new()
+	body_mat.albedo_color = Teams.color(team)
+	body_mat.roughness = 0.6
+	$Body.material_override = body_mat
+	$Body.scale = Vector3(hero.body_scale, 1.0, hero.body_scale)
+	var visor_mat := StandardMaterial3D.new()
+	visor_mat.albedo_color = hero.accent_color
+	visor_mat.emission_enabled = true
+	visor_mat.emission = hero.accent_color
+	visor_mat.emission_energy_multiplier = 1.5
+	$Visor.material_override = visor_mat
+	$Visor.position.z = -0.36 * hero.body_scale
+	$NameTag.text = hero.display_name
+	$NameTag.modulate = Teams.color(team)
 
 
 # --- Server-side gameplay ---------------------------------------------------
@@ -182,7 +280,7 @@ func request_fire(aim_point: Vector3) -> void:
 		return
 	var now := Time.get_ticks_msec()
 	# 20% slack for network jitter.
-	if now - _last_server_shot_ms < 1000.0 / weapon.fire_rate * 0.8:
+	if now - _last_server_shot_ms < 1000.0 / (weapon.fire_rate * fire_rate_mult) * 0.8:
 		return
 	_last_server_shot_ms = now
 	ammo -= 1
@@ -190,20 +288,45 @@ func request_fire(aim_point: Vector3) -> void:
 	# Shoot from the character's head toward what the crosshair was on, so you
 	# can't hit things the camera sees but the character can't.
 	var origin := global_position + Vector3.UP * EYE_HEIGHT
-	var dir := (aim_point - origin).normalized()
-	var end := origin + dir * weapon.max_range
-	var query := PhysicsRayQueryParameters3D.create(origin, end, HIT_MASK, [get_rid()])
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	var hit_pos := end
-	if hit:
-		hit_pos = hit.position
-		if hit.collider is Player:
-			hit.collider.take_damage(weapon.damage, self)
+	var aim_dir := (aim_point - origin).normalized()
+	var space := get_world_3d().direct_space_state
+	var ends := PackedVector3Array()
+	var hit_any := false
+	var killed_any := false
+	for i in weapon.pellets:
+		var dir := _spread(aim_dir, weapon.spread_degrees)
+		var end := origin + dir * weapon.max_range
+		var query := PhysicsRayQueryParameters3D.create(origin, end, HIT_MASK, [get_rid()])
+		var hit := space.intersect_ray(query)
+		if hit:
+			end = hit.position
+			var target = hit.collider
+			if target is Player and target.alive and not is_ally(target):
+				hit_any = true
+				if target.take_damage(weapon.damage, self):
+					killed_any = true
+		ends.append(end)
 
+	if hit_any:
+		confirm_hit.rpc_id(get_multiplayer_authority(), killed_any)
 	var muzzle := gun.global_position - gun.global_basis.z * 0.3
-	show_shot.rpc(muzzle, hit_pos)
+	show_shots.rpc(muzzle, ends)
 	if ammo == 0:
 		_start_reload()
+
+
+static func _spread(dir: Vector3, degrees: float) -> Vector3:
+	if degrees <= 0.0:
+		return dir
+	var side := dir.cross(Vector3.UP)
+	if side.length_squared() < 0.001:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	var up := side.cross(dir).normalized()
+	var angle := deg_to_rad(degrees) * sqrt(randf())
+	var around := randf() * TAU
+	var offset := (side * cos(around) + up * sin(around)) * tan(angle)
+	return (dir + offset).normalized()
 
 
 @rpc("authority", "call_local", "reliable")
@@ -226,27 +349,110 @@ func _start_reload() -> void:
 	reloading = false
 
 
-func take_damage(amount: int, attacker: Player) -> void:
-	if not multiplayer.is_server() or not alive:
+@rpc("authority", "call_local", "reliable")
+func request_hero(index: int) -> void:
+	if not multiplayer.is_server():
 		return
-	health = maxi(health - amount, 0)
-	attacker.confirm_hit.rpc_id(attacker.get_multiplayer_authority(), health == 0)
+	if index < 0 or index >= Heroes.LIST.size() or index == hero_index:
+		return
+	hero_index = index
+	_ability_ready_ms = [0, 0]
+	if alive:
+		server_respawn()
+
+
+@rpc("authority", "call_local", "reliable")
+func request_ability(slot: int) -> void:
+	if not multiplayer.is_server() or not alive or slot < 0 or slot > 1:
+		return
+	var now := Time.get_ticks_msec()
+	if now < _ability_ready_ms[slot]:
+		return
+	var ability: AbilityData = hero.ability_q if slot == 0 else hero.ability_e
+	_ability_ready_ms[slot] = now + int(ability.cooldown * 1000.0)
+	var end_ms := now + int(ability.duration * 1000.0)
+	match ability.kind:
+		AbilityData.Kind.OVERCHARGE:
+			fire_rate_mult = ability.power
+			_overcharge_end_ms = end_ms
+		AbilityData.Kind.FORTIFY:
+			_damage_mult = ability.power
+			fortified = true
+			_fortify_end_ms = end_ms
+		AbilityData.Kind.HEAL_PULSE:
+			for p in _allies_near(ability.radius):
+				p.health = mini(p.health + int(ability.power), p.hero.max_health)
+		AbilityData.Kind.HASTE_FIELD:
+			for p in _allies_near(ability.radius):
+				p.haste_mult = ability.power
+				p._haste_end_ms = end_ms
+	ability_used.rpc_id(get_multiplayer_authority(), slot, ability.cooldown)
+	ability_fx.rpc(ability.kind, global_position, ability.radius)
+
+
+## Alive teammates within `radius`, including self.
+func _allies_near(radius: float) -> Array[Player]:
+	var result: Array[Player] = []
+	for p in get_tree().get_nodes_in_group("players"):
+		if p.alive and (p == self or is_ally(p)) and p.global_position.distance_to(global_position) <= radius:
+			result.append(p)
+	return result
+
+
+func _update_effects() -> void:
+	var now := Time.get_ticks_msec()
+	if fire_rate_mult != 1.0 and now >= _overcharge_end_ms:
+		fire_rate_mult = 1.0
+	if fortified and now >= _fortify_end_ms:
+		fortified = false
+		_damage_mult = 1.0
+	if haste_mult != 1.0 and now >= _haste_end_ms:
+		haste_mult = 1.0
+
+
+func _clear_effects() -> void:
+	fire_rate_mult = 1.0
+	haste_mult = 1.0
+	fortified = false
+	_damage_mult = 1.0
+
+
+## Returns true if this damage eliminated the player.
+func take_damage(amount: int, attacker: Player) -> bool:
+	if not multiplayer.is_server() or not alive:
+		return false
+	health = maxi(health - int(round(amount * _damage_mult)), 0)
 	if health == 0:
 		_die(attacker)
+		return true
+	return false
 
 
 func _die(attacker: Player) -> void:
 	alive = false
 	reloading = false
 	_reload_id += 1
+	_clear_effects()
 	print("%s eliminated %s" % [attacker.name, name])
+	var life := life_id
 	await get_tree().create_timer(RESPAWN_TIME).timeout
-	if not is_inside_tree():
-		return
-	health = MAX_HEALTH
+	# Skip if we left, or were already respawned (e.g. match restart).
+	if is_inside_tree() and life == life_id:
+		server_respawn()
+
+
+## Server: full heal and move to a team spawn point.
+func server_respawn() -> void:
+	life_id += 1
+	health = hero.max_health
 	ammo = weapon.magazine
+	reloading = false
+	_reload_id += 1
+	_clear_effects()
 	var arena := get_tree().get_first_node_in_group("arena")
-	teleport.rpc_id(get_multiplayer_authority(), arena.random_spawn())
+	var pos: Vector3 = arena.random_spawn(team)
+	global_position = pos
+	teleport.rpc_id(get_multiplayer_authority(), pos)
 	alive = true
 
 
@@ -258,6 +464,7 @@ func teleport(pos: Vector3) -> void:
 		return
 	global_position = pos
 	velocity = Vector3.ZERO
+	_dash_time = 0.0
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -265,26 +472,73 @@ func confirm_hit(killed: bool) -> void:
 	if multiplayer.get_remote_sender_id() != 1:
 		return
 	_hit_marker_time = 0.15
-	hit_marker.modulate = Color.RED if killed else Color.WHITE
+	$HUD/HitMarker.modulate = Color.RED if killed else Color.WHITE
+
+
+## Server told the owner an ability went off: start the cooldown display and
+## apply movement abilities (movement is owner-side).
+@rpc("any_peer", "call_local", "reliable")
+func ability_used(slot: int, cooldown: float) -> void:
+	if multiplayer.get_remote_sender_id() != 1:
+		return
+	_cooldowns[slot] = cooldown
+	var ability: AbilityData = hero.ability_q if slot == 0 else hero.ability_e
+	match ability.kind:
+		AbilityData.Kind.DASH:
+			var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+			if input == Vector2.ZERO:
+				input = Vector2(0, -1)
+			var dir := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized()
+			velocity.x = dir.x * ability.power
+			velocity.z = dir.z * ability.power
+			_dash_time = ability.duration
+		AbilityData.Kind.LEAP:
+			var forward := -transform.basis.z
+			velocity = forward * ability.power + Vector3.UP * ability.vertical
 
 
 @rpc("any_peer", "call_local", "unreliable")
-func show_shot(from: Vector3, to: Vector3) -> void:
+func show_shots(from: Vector3, ends: PackedVector3Array) -> void:
 	if multiplayer.get_remote_sender_id() != 1 or DisplayServer.get_name() == "headless":
 		return
 	var mesh := ImmediateMesh.new()
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.9, 0.4)
+	mat.albedo_color = Teams.color(team).lightened(0.5)
 	mesh.surface_begin(Mesh.PRIMITIVE_LINES, mat)
-	mesh.surface_add_vertex(from)
-	mesh.surface_add_vertex(to)
+	for end in ends:
+		mesh.surface_add_vertex(from)
+		mesh.surface_add_vertex(end)
 	mesh.surface_end()
-	var tracer := MeshInstance3D.new()
-	tracer.mesh = mesh
-	tracer.top_level = true
-	get_tree().current_scene.add_child(tracer)
-	get_tree().create_timer(0.06).timeout.connect(tracer.queue_free)
+	_spawn_fx(mesh, Vector3.ZERO, 0.06)
+
+
+@rpc("any_peer", "call_local", "unreliable")
+func ability_fx(kind: int, pos: Vector3, radius: float) -> void:
+	if multiplayer.get_remote_sender_id() != 1 or DisplayServer.get_name() == "headless":
+		return
+	if radius <= 0.0:
+		return
+	var color := Color(0.3, 1, 0.45, 0.35) if kind == AbilityData.Kind.HEAL_PULSE else Color(0.4, 0.9, 1, 0.35)
+	var ring := CylinderMesh.new()
+	ring.top_radius = radius
+	ring.bottom_radius = radius
+	ring.height = 0.1
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = color
+	ring.material = mat
+	_spawn_fx(ring, pos + Vector3.UP * 0.1, 0.35)
+
+
+func _spawn_fx(mesh: Mesh, pos: Vector3, lifetime: float) -> void:
+	var fx := MeshInstance3D.new()
+	fx.mesh = mesh
+	fx.top_level = true
+	get_tree().current_scene.add_child(fx)
+	fx.global_position = pos
+	get_tree().create_timer(lifetime).timeout.connect(fx.queue_free)
 
 
 func _set_alive(value: bool) -> void:

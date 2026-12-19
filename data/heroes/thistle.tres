@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="HeroData" format=3]
+
+[ext_resource type="Script" path="res://scripts/hero_data.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/ability_data.gd" id="2"]
+[ext_resource type="Resource" path="res://data/weapons/thorn_pistol.tres" id="3"]
+
+[sub_resource type="Resource" id="ability_q"]
+script = ExtResource("2")
+display_name = "Bloom Pulse"
+kind = 4
+cooldown = 9.0
+duration = 0.0
+power = 70.0
+vertical = 0.0
+radius = 8.0
+
+[sub_resource type="Resource" id="ability_e"]
+script = ExtResource("2")
+display_name = "Tailwind"
+kind = 5
+cooldown = 14.0
+duration = 4.0
+power = 1.4
+vertical = 0.0
+radius = 8.0
+
+[resource]
+script = ExtResource("1")
+display_name = "Thistle"
+role = "Support"
+accent_color = Color(0.3, 1, 0.45, 1)
+max_health = 175
+move_speed = 5.2
+body_scale = 0.9
+weapon = ExtResource("3")
+ability_q = SubResource("ability_q")
+ability_e = SubResource("ability_e")

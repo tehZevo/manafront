@@ -1,6 +1,8 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/arena.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/koth_point.gd" id="2_koth"]
+[ext_resource type="PackedScene" path="res://scenes/flag.tscn" id="3_flag"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.32, 0.45, 0.9, 1)
@@ -31,6 +33,32 @@ albedo_color = Color(1, 0.8, 0.3, 1)
 emission_enabled = true
 emission = Color(1, 0.7, 0.2, 1)
 emission_energy_multiplier = 0.3
+
+[sub_resource type="StandardMaterial3D" id="Mat_zone"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.85, 0.85, 0.85, 0.4)
+
+[sub_resource type="BoxMesh" id="Mesh_zone"]
+material = SubResource("Mat_zone")
+size = Vector3(8.4, 0.04, 8.4)
+
+[sub_resource type="SceneReplicationConfig" id="Sync_koth"]
+properties/0/path = NodePath(".:active")
+properties/0/spawn = true
+properties/0/replication_mode = 1
+properties/1/path = NodePath(".:owner_team")
+properties/1/spawn = true
+properties/1/replication_mode = 1
+properties/2/path = NodePath(".:capture_team")
+properties/2/spawn = true
+properties/2/replication_mode = 1
+properties/3/path = NodePath(".:progress")
+properties/3/spawn = true
+properties/3/replication_mode = 1
+properties/4/path = NodePath(".:contested")
+properties/4/spawn = true
+properties/4/replication_mode = 1
 
 [node name="Arena" type="Node3D"]
 script = ExtResource("1_script")
@@ -138,22 +166,51 @@ use_collision = true
 size = Vector3(3, 5, 3)
 material = SubResource("Mat_wall")
 
+[node name="KothPoint" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+script = ExtResource("2_koth")
+
+[node name="Zone" type="MeshInstance3D" parent="KothPoint"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+mesh = SubResource("Mesh_zone")
+
+[node name="Sync" type="MultiplayerSynchronizer" parent="KothPoint"]
+replication_config = SubResource("Sync_koth")
+
+[node name="FlagEmber" parent="." instance=ExtResource("3_flag")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 0, 22)
+team = 0
+
+[node name="FlagTide" parent="." instance=ExtResource("3_flag")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 0, -22)
+team = 1
+
 [node name="SpawnPoints" type="Node3D" parent="."]
 
-[node name="Spawn1" type="Marker3D" parent="SpawnPoints"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -25, 0.2, 25)
+[node name="Team0" type="Node3D" parent="SpawnPoints"]
 
-[node name="Spawn2" type="Marker3D" parent="SpawnPoints"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 25, 0.2, -25)
+[node name="Spawn1" type="Marker3D" parent="SpawnPoints/Team0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0.2, 27)
 
-[node name="Spawn3" type="Marker3D" parent="SpawnPoints"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 25, 0.2, 25)
+[node name="Spawn2" type="Marker3D" parent="SpawnPoints/Team0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.2, 27)
 
-[node name="Spawn4" type="Marker3D" parent="SpawnPoints"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -25, 0.2, -25)
+[node name="Spawn3" type="Marker3D" parent="SpawnPoints/Team0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.2, 27)
 
-[node name="Spawn5" type="Marker3D" parent="SpawnPoints"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 24)
+[node name="Spawn4" type="Marker3D" parent="SpawnPoints/Team0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.2, 27)
 
-[node name="Spawn6" type="Marker3D" parent="SpawnPoints"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, -24)
+[node name="Team1" type="Node3D" parent="SpawnPoints"]
+
+[node name="Spawn1" type="Marker3D" parent="SpawnPoints/Team1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0.2, -27)
+
+[node name="Spawn2" type="Marker3D" parent="SpawnPoints/Team1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.2, -27)
+
+[node name="Spawn3" type="Marker3D" parent="SpawnPoints/Team1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.2, -27)
+
+[node name="Spawn4" type="Marker3D" parent="SpawnPoints/Team1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0.2, -27)

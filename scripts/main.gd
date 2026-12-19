@@ -5,6 +5,7 @@ extends Node
 ##   --host            listen server (you play too)
 ##   --server          dedicated server, no local player (works with --headless)
 ##   --join <address>  connect to a server
+##   --mode koth|ctf   starting game mode when hosting (default koth)
 
 const PORT := 24680
 const MAX_PLAYERS := 12
@@ -12,6 +13,7 @@ const PLAYER_SCENE := preload("res://scenes/player.tscn")
 
 @onready var players: Node3D = $Players
 @onready var arena: Node3D = $Arena
+@onready var match_node: Node = $Match
 @onready var menu: CanvasLayer = $Menu
 @onready var address_edit: LineEdit = %Address
 @onready var status_label: Label = %Status
@@ -25,6 +27,9 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
 	var args := OS.get_cmdline_user_args()
+	var mode_i := args.find("--mode")
+	if mode_i != -1 and mode_i + 1 < args.size():
+		%ModeSelect.selected = maxi(match_node.MODE_IDS.find(args[mode_i + 1]), 0)
 	if "--host" in args:
 		host()
 	elif "--server" in args:
@@ -47,6 +52,7 @@ func host(dedicated := false) -> void:
 	print("Hosting on port %d%s" % [PORT, " (dedicated)" if dedicated else ""])
 	if not dedicated:
 		_add_player(1)
+	match_node.start_match(%ModeSelect.selected)
 
 
 func join(address: String) -> void:
@@ -62,9 +68,19 @@ func join(address: String) -> void:
 func _add_player(id: int) -> void:
 	var player := PLAYER_SCENE.instantiate()
 	player.name = str(id)
-	player.position = arena.random_spawn()
+	player.team = _pick_team()
+	player.position = arena.random_spawn(player.team)
 	players.add_child(player, true)
 	print("Peer %d joined" % id)
+
+
+## The team with fewer players (Ember on a tie).
+func _pick_team() -> int:
+	var counts := [0, 0]
+	for p in players.get_children():
+		if not p.is_queued_for_deletion() and (p.team == 0 or p.team == 1):
+			counts[p.team] += 1
+	return 0 if counts[0] <= counts[1] else 1
 
 
 func _remove_player(id: int) -> void:
