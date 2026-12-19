@@ -626,7 +626,7 @@ func request_fire(aim_point: Vector3, view_tick := -1.0) -> void:
 			end = hit.position
 			var target = hit.collider
 			if is_enemy_target(target):
-				var damage := weapon.damage
+				var damage := weapon.damage_at(origin.distance_to(end))
 				if target is Structure:
 					damage = int(damage * STRUCTURE_DAMAGE_MULT)
 				var before: int = target.health

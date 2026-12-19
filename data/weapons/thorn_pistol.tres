@@ -11,3 +11,6 @@ magazine = 14
 reload_time = 1.4
 max_range = 150.0
 fire_sound = "shot_pistol"
+falloff_start = 22.0
+falloff_end = 42.0
+falloff_min = 0.45

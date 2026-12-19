@@ -133,7 +133,8 @@ func _can_see(t: Node3D) -> bool:
 
 
 func _engage_range() -> float:
-	return 18.0 if player.weapon.pellets > 1 else minf(player.weapon.max_range, 35.0)
+	# Fight inside the range where the weapon still does decent damage.
+	return lerpf(player.weapon.falloff_start, player.weapon.falloff_end, 0.6)
 
 
 # --- Objectives -------------------------------------------------------------

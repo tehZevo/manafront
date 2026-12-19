@@ -13,3 +13,6 @@ max_range = 60.0
 pellets = 8
 spread_degrees = 4.5
 fire_sound = "shot_shotgun"
+falloff_start = 7.0
+falloff_end = 18.0
+falloff_min = 0.25

@@ -10,3 +10,6 @@ fire_rate = 9.0
 magazine = 30
 reload_time = 1.6
 max_range = 200.0
+falloff_start = 18.0
+falloff_end = 38.0
+falloff_min = 0.35
