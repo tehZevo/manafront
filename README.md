@@ -80,8 +80,9 @@ with a beep on the last three seconds. You can look around and swap heroes but c
 - **Capture the Flag:** each team's flag sits in its corner. Grab the enemy flag and bring it to your own flag's
   base. Your flag must be at home to score. Dropped flags return after 10s, or right away if a teammate touches them.
   First to 3 wins, with an 8-minute limit.
-- **Siege:** a long one-lane map (built next to the arena at x = 200). Each team has two outer towers (1500 HP,
-  never shielded), two smaller base turrets (1000 HP, shielded while either outer tower stands) and a base (2500 HP,
+- **Siege:** a long one-lane map (built next to the arena at x = 200). Each team has two lane towers (1500 HP,
+  never shielded), staggered 34 m apart so no spot is in range of two at once, two smaller base turrets flanking
+  the base (1000 HP, shielded while either lane tower stands) and a base (2500 HP,
   shielded while either base turret stands). Towers, turrets and bases lock a continuous laser onto the closest enemy
   (hero or minion) in range and in sight: 40 / 30 / 65 damage per second. Minion waves (6 per team) spawn every 25s,
   walk the lane, and fight the nearest enemy: minions first, then buildings, then heroes. Kill the enemy wave to push
